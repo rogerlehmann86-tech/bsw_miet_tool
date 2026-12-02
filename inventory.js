@@ -72,6 +72,7 @@
       if(site&&x.site_id!==site)return false;
       if(category&&(x.category||'Ohne Kategorie')!==category)return false;
       if(special==='in_stock'&&!(Number(x.quantity)>0))return false;
+      if(special==='unit_value_zero'&&!(Number(x.quantity)>0&&Number(x.unit_value)===0))return false;
       if(special==='rental'&&!x.rental_product_id)return false;
       if(special==='unlinked'&&x.rental_product_id)return false;
       if(special==='review'&&x.value_status!=='needs_review')return false;
@@ -104,7 +105,7 @@
       +'<td>'+esc(ownerName(x.owner_id))+'</td><td class="inv-number">'+qtyFmt(x.quantity)+' '+esc(x.unit||'')+'</td>'
       +'<td class="inv-number">'+chf(x.unit_value)+'</td><td class="inv-number"><strong>'+chf(lineValue(x))+'</strong></td>'
       +'<td>'+(x.rental_product_id?'<span class="inv-link">'+esc(productName(x.rental_product_id)||'Mietobjekt')+'</span>':'<span class="inv-sub">Nur Inventar</span>')+'</td>'
-      +'<td class="inv-admin"><button type="button" class="btn small" data-edit="'+esc(x.id)+'">Bearbeiten</button></td></tr>';
+      +'<td class="inv-admin"><div class="inv-row-actions"><button type="button" class="btn small" data-edit="'+esc(x.id)+'">Bearbeiten</button><button type="button" class="btn small inv-danger" data-delete="'+esc(x.id)+'" aria-label="Artikel '+esc(x.name)+' löschen">Löschen</button></div></td></tr>';
     }).join(''):'<tr><td colspan="9">Keine Positionen für diese Filter gefunden.</td></tr>';
     byId('invSelectedCount').textContent=state.selected.size;
     byId('invSelectAll').checked=part.length>0&&part.every(x=>state.selected.has(x.id));
@@ -132,11 +133,11 @@
        +list.map(g=>'<tr><td><strong>'+esc(g.name)+'</strong></td><td class="inv-number">'+qtyFmt(g.lines.length)+'</td><td class="inv-number">'+qtyFmt(g.qty)+'</td><td class="inv-number"><strong>'+chf(g.total)+'</strong></td><td><button type="button" class="btn small" data-group="'+esc(kind)+'" data-id="'+esc(g.id)+'">PDF Materialliste</button> <button type="button" class="btn small" data-filtergroup="'+esc(kind)+'" data-id="'+esc(g.id)+'">Liste anzeigen</button></td></tr>').join('')
        +'</tbody></table></div>';
   }
-  function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur'})[type]||type;}
+  function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur',deletion:'Artikel gelöscht'})[type]||type;}
   function renderEvents(){
     byId('invEventsBody').innerHTML=state.events.slice(0,2000).map(e=>{
       const from=ownerName(e.from_owner_id)+' / '+siteName(e.from_site_id);
-      const to=ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id);
+      const to=e.action==='deletion'?'Entfernt':ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id);
       return '<tr><td>'+esc(new Date(e.created_at).toLocaleString('de-CH'))+'<div class="inv-sub">'+esc(e.batch_id.slice(0,8))+'</div></td><td>'+esc(eventType(e.action))+'</td><td>'+esc(e.item_name)+'</td><td class="inv-number">'+qtyFmt(e.quantity)+'</td><td class="inv-number">'+chf(Number(e.quantity)*Number(e.unit_value))+'</td><td><span class="inv-sub">'+esc(from)+'</span><div>→ '+esc(to)+'</div></td><td>'+esc(e.note||'')+'</td></tr>';
     }).join('')||'<tr><td colspan="7">Noch keine Bewegungen vorhanden.</td></tr>';
   }
@@ -217,6 +218,47 @@
     const {error}=await db.rpc('inventory_adjust_quantity',{p_item:id,p_quantity:value,p_note:reason.trim()});
     if(error)throw error;
     await refresh();message('Bestand korrigiert und protokolliert.','success');
+  }
+  function prepareDelete(id){
+    if(!isAdmin())return;
+    const item=state.items.find(x=>x.id===id);
+    if(!item)return message('Der Artikel ist nicht mehr vorhanden.','error');
+    byId('invDeleteId').value=item.id;
+    byId('invDeleteReason').value='';
+    byId('invDeleteError').textContent='';
+    byId('invDeleteError').classList.add('hidden');
+    byId('invDeleteSummary').textContent='«'+item.name+'» · '+qtyFmt(item.quantity)+' '+(item.unit||'Stk.')
+      +' · '+ownerName(item.owner_id)+' · Inventarwert '+chf(lineValue(item))
+      +(item.rental_product_id?' · Mit Mietobjekt verknüpft (Mietobjekt bleibt bestehen)':'');
+    openDialog('invDeleteDialog');
+  }
+  async function saveDelete(e){
+    e.preventDefault();
+    if(!isAdmin())return;
+    const id=byId('invDeleteId').value;
+    const reason=byId('invDeleteReason').value.trim();
+    const errorBox=byId('invDeleteError');
+    errorBox.classList.add('hidden');
+    if(reason.length<3){
+      errorBox.textContent='Bitte einen Löschgrund mit mindestens 3 Zeichen angeben.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+    const button=byId('invDeleteSave');
+    button.disabled=true;
+    try{
+      const {data,error}=await db.rpc('inventory_delete_item',{p_item:id,p_note:reason});
+      if(error)throw error;
+      closeDialog('invDeleteDialog');
+      state.selected.delete(id);
+      await refresh();
+      message('Artikel «'+(data?.item_name||'')+'» gelöscht und im Bewegungsjournal protokolliert.','success');
+    }catch(err){
+      errorBox.textContent=err?.message||String(err);
+      errorBox.classList.remove('hidden');
+    }finally{
+      button.disabled=false;
+    }
   }
   function moveSelection(){
     if(!isAdmin())return;
@@ -329,7 +371,7 @@
         new Date(e.created_at).toLocaleString('de-CH'),eventType(e.action),e.item_name,qtyFmt(e.quantity),
         chf(Number(e.quantity)*Number(e.unit_value)),
         ownerName(e.from_owner_id)+' / '+siteName(e.from_site_id),
-        ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id),
+        e.action==='deletion'?'Entfernt':ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id),
         (e.note||'')+' ['+String(e.batch_id).slice(0,8)+']'
       ]),{2:{cellWidth:48},5:{cellWidth:42},6:{cellWidth:42},7:{cellWidth:45}});
     pdf.save('BSW_Inventar_Bewegungsjournal_'+new Date().toISOString().slice(0,10)+'.pdf');
@@ -480,7 +522,13 @@
       e.target.checked?state.selected.add(e.target.dataset.select):state.selected.delete(e.target.dataset.select);
       byId('invSelectedCount').textContent=state.selected.size;
     });
-    byId('invItemsBody').addEventListener('click',e=>{const id=e.target.closest('[data-edit]')?.dataset.edit;if(id)editItem(id);});
+    byId('invItemsBody').addEventListener('click',e=>{
+      const del=e.target.closest('[data-delete]')?.dataset.delete;
+      if(del){prepareDelete(del);return;}
+      const id=e.target.closest('[data-edit]')?.dataset.edit;
+      if(id)editItem(id);
+    });
+    byId('invDeleteForm').addEventListener('submit',saveDelete);
     for(const target of ['invOwnersList','invSitesList'])byId(target).addEventListener('click',e=>{
       const pdf=e.target.closest('[data-group]');
       if(pdf)exportPdf('current',{[pdf.dataset.group==='owner'?'owner':'site']:pdf.dataset.id});
