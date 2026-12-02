@@ -35,6 +35,12 @@
 .inv-import-issues{margin-top:12px;max-height:240px;overflow:auto;white-space:pre-wrap;font-size:12px;line-height:1.5;color:#516775}
 #invImportDialog .notice{line-height:1.5}
 #invImportDialog .button-row,#invItemDialog .button-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.inv-row-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start}
+.inv-danger{color:#a32929!important;border-color:#d8a0a0!important;background:#fff7f7!important}
+.inv-danger:hover{background:#ffe8e8!important}
+#invDeleteDialog .button-row{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+#invDeleteDialog #invDeleteSummary{font-weight:750;line-height:1.6;margin:12px 0}
+#invDeleteDialog #invDeleteReason{width:100%;min-height:65px}
 #invMoveDialog .checkline{display:flex;align-items:center;gap:10px}
 #invMoveDialog .checkline input{width:auto}
 @media(max-width:1150px){.inv-filters{grid-template-columns:repeat(3,minmax(150px,1fr))}.inv-search{grid-column:span 2}}
