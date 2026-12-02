@@ -12,7 +12,7 @@
 .inv-tabs{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 14px;margin-bottom:16px;border-bottom:1px solid var(--line)}
 .inv-tab{font:inherit;font-size:14px;font-weight:750;border:1px solid #cbd9dd;background:#f7fafb;padding:10px 13px;border-radius:8px;cursor:pointer;color:#38535f}
 .inv-tab.active{background:#17657e;border-color:#17657e;color:#fff}
-.inv-filters{display:grid;grid-template-columns:minmax(190px,2fr) repeat(5,minmax(125px,1fr));align-items:end;gap:10px;margin-bottom:14px}
+.inv-filters{display:grid;grid-template-columns:minmax(190px,2fr) repeat(7,minmax(110px,1fr));align-items:end;gap:10px;margin-bottom:14px}
 .inv-filters .field label{font-size:12px}
 .inv-filters .field input,.inv-filters .field select{width:100%;padding:9px 10px}
 .inv-export{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#f0f6f8;border:1px solid #dce8ed;border-radius:9px;padding:11px;margin-bottom:12px;font-size:13px}
@@ -129,3 +129,24 @@
 .inv-storage-option[aria-selected="true"]{font-weight:700}
 .inv-storage-hint{margin:4px 6px;padding:8px 5px;color:var(--muted);font-size:12px;line-height:1.45}
 @media(max-width:700px){.inv-storage-options{width:100%;max-width:100%;max-height:min(260px,42vh)}}
+
+/* Lagerstruktur-Stammdaten: separate Listen für Lagerorte, Regale/Fächer und Module */
+.inv-location-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:12px 0 18px}
+.inv-location-group{min-width:0;padding:13px;background:#f8fafb;border:1px solid #dce6ea;border-radius:10px}
+.inv-location-group .inv-head{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.inv-location-group h3{font-size:16px;margin:0}
+.inv-muted-count{color:#69808c;font-size:12px;font-weight:600}
+.inv-term-table-wrap{max-height:540px;overflow:auto}
+.inv-term-table{min-width:430px}
+.inv-term-table th,.inv-term-table td{padding:9px 8px;font-size:12px}
+.inv-term-table td:first-child{max-width:200px;overflow-wrap:anywhere}
+.inv-term-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.inv-term-actions .btn{font-size:11px;padding:5px 7px}
+.inv-term-actions .btn:disabled{cursor:not-allowed;opacity:.35}
+#invTermDialog .field,#invModuleAssignDialog .field{margin:12px 0}
+#invTermDialog .button-row,#invModuleAssignDialog .button-row{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:14px}
+#invTermDialog .notice,#invModuleAssignDialog .notice{line-height:1.5}
+.inv-filters .field select{min-width:0;text-overflow:ellipsis}
+@media(max-width:1250px){.inv-filters{grid-template-columns:repeat(4,minmax(0,1fr))}.inv-search{grid-column:span 2}}
+@media(max-width:1080px){.inv-location-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.inv-location-groups{grid-template-columns:1fr}.inv-location-group{padding:10px}.inv-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.inv-search{grid-column:span 2}}
