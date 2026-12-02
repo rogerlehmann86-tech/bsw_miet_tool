@@ -14,7 +14,7 @@
     const s=String(value).replace(/['’\s]/g,'').replace(',','.');
     const n=Number(s);return Number.isFinite(n)?n:null;
   };
-  const state={user:null,owners:[],sites:[],items:[],events:[],products:[],page:0,perPage:75,selected:new Set(),plan:null,busy:false};
+  const state={user:null,owners:[],sites:[],items:[],events:[],products:[],sales:[],saleLines:[],saleDraft:[],page:0,perPage:75,selected:new Set(),plan:null,busy:false};
   const isAdmin=()=>state.user?.role==='admin';
   const ownerName=id=>state.owners.find(x=>x.id===id)?.name||'–';
   const siteName=id=>id&&id!=='__unassigned__'?state.sites.find(x=>x.id===id)?.name||'Unbekannter Standort':'Standort ungeklärt';
@@ -39,12 +39,13 @@
     throw new Error('Mehr als 25’000 Datensätze. Bitte Datenabruf erweitern.');
   }
   async function refresh(){
-    const [owners,sites,items,events,products]=await Promise.all([
+    const [owners,sites,items,events,products,sales,saleLines]=await Promise.all([
       fetchAll('inventory_owners','name'),fetchAll('inventory_sites','name'),
       fetchAll('inventory_items','name'),fetchAll('inventory_events','created_at',false),
-      fetchAll('products','name',true,'id,name,quantity,object_type')
+      fetchAll('products','name',true,'id,name,quantity,object_type'),
+      fetchAll('inventory_sales','created_at',false),fetchAll('inventory_sale_lines','position')
     ]);
-    Object.assign(state,{owners,sites,items,events,products});
+    Object.assign(state,{owners,sites,items,events,products,sales,saleLines});
     state.selected=new Set([...state.selected].filter(id=>items.some(x=>x.id===id)));
     updateSelectors();render();
   }
@@ -59,6 +60,7 @@
   function updateSelectors(){
     ['invOwnerFilter','invMoveOwner','invEditOwner','invImportOwner'].forEach(id=>
       putOptions(id,state.owners,id==='invOwnerFilter'?'Alle':id==='invMoveOwner'?'Unverändert':null));
+    putOptions('invSaleBuyerOwner',state.owners.filter(x=>x.active),'Anderer / neuer Käufer');
     const activeSites=state.sites.filter(x=>x.active);
     putOptions('invSiteFilter',[...activeSites,{id:'__unassigned__',name:'Standort ungeklärt (prüfen)'}],'Alle Standorte');
     putOptions('invMoveSite',activeSites,'Unverändert');
@@ -123,6 +125,7 @@
       +'<td class="inv-admin"><div class="inv-row-actions"><button type="button" class="btn small" data-edit="'+esc(x.id)+'">Bearbeiten</button><button type="button" class="btn small inv-danger" data-delete="'+esc(x.id)+'" aria-label="Artikel '+esc(x.name)+' löschen">Löschen</button></div></td></tr>';
     }).join(''):'<tr><td colspan="10">Keine Positionen für diese Filter gefunden.</td></tr>';
     byId('invSelectedCount').textContent=state.selected.size;
+    byId('invSellSelectedCount').textContent=state.selected.size;
     byId('invSelectAll').checked=part.length>0&&part.every(x=>state.selected.has(x.id));
     byId('invListTotals').innerHTML='<strong>'+qtyFmt(list.length)+'</strong> Positionen · Wert der gefilterten Liste: <strong>'+chf(list.reduce((a,x)=>a+lineValue(x),0))+'</strong>';
     byId('invPageInfo').textContent='Seite '+(state.page+1)+' / '+pages;
@@ -148,7 +151,7 @@
        +list.map(g=>'<tr><td><strong>'+esc(g.name)+'</strong></td><td class="inv-number">'+qtyFmt(g.lines.length)+'</td><td class="inv-number">'+qtyFmt(g.qty)+'</td><td class="inv-number"><strong>'+chf(g.total)+'</strong></td><td><button type="button" class="btn small" data-group="'+esc(kind)+'" data-id="'+esc(kind==='site'&&g.id===null?'__unassigned__':g.id)+'">PDF Materialliste</button> <button type="button" class="btn small" data-filtergroup="'+esc(kind)+'" data-id="'+esc(kind==='site'&&g.id===null?'__unassigned__':g.id)+'">Liste anzeigen</button></td></tr>').join('')
        +'</tbody></table></div>';
   }
-  function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur',deletion:'Artikel gelöscht'})[type]||type;}
+  function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur',deletion:'Artikel gelöscht',sale:'Verkauf / Ausbuchung'})[type]||type;}
   function renderEvents(){
     byId('invEventsBody').innerHTML=state.events.slice(0,2000).map(e=>{
       const from=ownerName(e.from_owner_id)+' / '+siteName(e.from_site_id);
@@ -156,13 +159,13 @@
       return '<tr><td>'+esc(new Date(e.created_at).toLocaleString('de-CH'))+'<div class="inv-sub">'+esc(e.batch_id.slice(0,8))+'</div></td><td>'+esc(eventType(e.action))+'</td><td>'+esc(e.item_name)+'</td><td class="inv-number">'+qtyFmt(e.quantity)+'</td><td class="inv-number">'+chf(Number(e.quantity)*Number(e.unit_value))+'</td><td><span class="inv-sub">'+esc(from)+'</span><div>→ '+esc(to)+'</div></td><td>'+esc(e.note||'')+'</td></tr>';
     }).join('')||'<tr><td colspan="7">Noch keine Bewegungen vorhanden.</td></tr>';
   }
-  function render(){renderKpis();renderItems();renderGroups('owner');renderGroups('site');renderEvents();setAdminView();}
+  function render(){renderKpis();renderItems();renderGroups('owner');renderGroups('site');renderEvents();renderSales();setAdminView();}
   function setAdminView(){
     document.querySelectorAll('.inv-admin').forEach(el=>el.classList.toggle('hidden',!isAdmin()));
   }
   function setTab(name){
     document.querySelectorAll('.inv-tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));
-    ['items','owners','sites','events'].forEach(tab=>byId('inv'+tab[0].toUpperCase()+tab.slice(1)+'Tab').classList.toggle('hidden',name!==tab));
+    ['items','owners','sites','sales','events'].forEach(tab=>byId('inv'+tab[0].toUpperCase()+tab.slice(1)+'Tab').classList.toggle('hidden',name!==tab));
   }
   function applyGroupFilter(type,id){
     byId('invOwnerFilter').value=type==='owner'?id:'';
@@ -560,6 +563,7 @@
       if(!e.target.dataset.select)return;
       e.target.checked?state.selected.add(e.target.dataset.select):state.selected.delete(e.target.dataset.select);
       byId('invSelectedCount').textContent=state.selected.size;
+    byId('invSellSelectedCount').textContent=state.selected.size;
     });
     byId('invItemsBody').addEventListener('click',e=>{
       const del=e.target.closest('[data-delete]')?.dataset.delete;
@@ -578,12 +582,21 @@
     byId('invItemForm').addEventListener('submit',e=>saveItem(e).catch(notifyError));
     byId('invAdjustBtn').addEventListener('click',()=>adjustQty().catch(notifyError));
     byId('invTransferBtn').addEventListener('click',moveSelection);
+    byId('invSellBtn').addEventListener('click',prepareSale);
+    byId('invSaleForm').addEventListener('submit',e=>saveSale(e).catch(notifyError));
+    byId('invSaleBuyerOwner').addEventListener('change',onSaleBuyerSelect);
+    for(const id of ['invSaleDiscount','invSaleDiscountType','invSaleVat'])byId(id).addEventListener('input',renderSaleTotals);
+    byId('invSaleLines').addEventListener('input',onSaleLineInput);
+    byId('invSalesBody').addEventListener('click',e=>{
+      const id=e.target.closest('[data-sale-pdf]')?.dataset.salePdf;
+      if(id){try{invoicePdf(id);}catch(err){notifyError(err);}}
+    });
     byId('invMoveForm').addEventListener('submit',e=>saveMove(e).catch(notifyError));
     byId('invMoveStorageCheck').addEventListener('change',e=>{
       byId('invMoveStorage').disabled=!e.target.checked;byId('invMoveShelf').disabled=!e.target.checked;
     });
     byId('invAddOwner').addEventListener('click',()=>addGroup('owner').catch(notifyError));
-    // Nur die vier physischen Standorte werden als Standortfilter angeboten.
+    byId('invAddSite').addEventListener('click',()=>addGroup('site').catch(notifyError));
     byId('invImportBtn').addEventListener('click',()=>{
       state.plan=null;byId('invImportFile').value='';byId('invImportInfo').classList.add('hidden');
       byId('invImportIssues').textContent='';byId('invCommitImport').disabled=true;
