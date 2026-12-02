@@ -1059,6 +1059,8 @@
     byId('invSaleDocumentType').addEventListener('change',updateSaleDocumentType);
     byId('invConvertQuoteForm').addEventListener('submit',e=>convertQuote(e).catch(notifyError));
     byId('invQuotesBody').addEventListener('click',e=>{
+      const action=e.target.closest('[data-document-action]');
+      if(action){prepareDocumentAction(action.dataset.documentAction,action.dataset.docId);return;}
       const pdf=e.target.closest('[data-quote-pdf]')?.dataset.quotePdf;
       if(pdf){try{quotePdf(pdf);}catch(err){notifyError(err);}return;}
       const edit=e.target.closest('[data-quote-edit]')?.dataset.quoteEdit;
@@ -1070,9 +1072,15 @@
     for(const id of ['invSaleDiscount','invSaleDiscountType','invSaleVat'])byId(id).addEventListener('input',renderSaleTotals);
     byId('invSaleLines').addEventListener('input',onSaleLineInput);
     byId('invSalesBody').addEventListener('click',e=>{
+      const action=e.target.closest('[data-document-action]');
+      if(action){prepareDocumentAction(action.dataset.documentAction,action.dataset.docId);return;}
+      const cancelPdf=e.target.closest('[data-sale-cancellation-pdf]')?.dataset.saleCancellationPdf;
+      if(cancelPdf){try{cancellationPdf(cancelPdf);}catch(err){notifyError(err);}return;}
       const id=e.target.closest('[data-sale-pdf]')?.dataset.salePdf;
       if(id){try{invoicePdf(id);}catch(err){notifyError(err);}}
     });
+    byId('invDocumentActionForm').addEventListener('submit',e=>performDocumentAction(e).catch(notifyError));
+    byId('invShowArchivedDocuments').addEventListener('change',()=>{renderQuotes();renderSales();});
     byId('invMoveForm').addEventListener('submit',e=>saveMove(e).catch(notifyError));
     byId('invAddOwner').addEventListener('click',()=>addGroup('owner').catch(notifyError));
     byId('invAddSite').addEventListener('click',()=>addGroup('site').catch(notifyError));
