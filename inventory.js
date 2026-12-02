@@ -1126,7 +1126,7 @@
   }
   function detailsRows(items){
     return items.map(x=>[x.name+(x.description?' – '+x.description:''),siteName(x.site_id),
-      [x.storage_location,x.shelf].filter(Boolean).join(' / ')||'–',ownerName(x.owner_id),
+      x.storage_location||'–',x.shelf||'–',x.module||'–',ownerName(x.owner_id),
       qtyFmt(x.quantity)+' '+(x.unit||''),chf(x.unit_value),chf(lineValue(x)),
       x.value_status==='needs_review'?'Prüfen':x.rental_product_id?'Miete: '+productName(x.rental_product_id):'']);
   }
@@ -1134,7 +1134,7 @@
     const val=items.reduce((a,x)=>a+lineValue(x),0);
     const {pdf,report}=tabular(null,null);
     report(title+' · '+qtyFmt(items.length)+' Positionen · '+chf(val),
-      ['Material / Beschreibung','Standort','Lagerort / Regal','Eigentümer','Menge','Stückwert','Wert','Status / Miete'],detailsRows(items),{0:{cellWidth:64},1:{cellWidth:34},2:{cellWidth:35},3:{cellWidth:30},4:{cellWidth:20},5:{cellWidth:21},6:{cellWidth:21},7:{cellWidth:37}});
+      ['Material / Beschreibung','Standort','Lagerort','Regal / Fach','Modul','Eigentümer','Menge','Stückwert','Wert','Status / Miete'],detailsRows(items),{0:{cellWidth:58},1:{cellWidth:24},2:{cellWidth:24},3:{cellWidth:24},4:{cellWidth:26},5:{cellWidth:28},6:{cellWidth:20},7:{cellWidth:18},8:{cellWidth:18},9:{cellWidth:22}});
     pdf.save('BSW_Inventar_'+mode+'_'+new Date().toISOString().slice(0,10)+'.pdf');
   }
   function reportSummary(mode,groups,title){
@@ -1148,8 +1148,8 @@
     const {pdf,report}=tabular(null,null);
     groups.forEach((g,i)=>{
       report(title+': '+g.name+' · '+chf(g.total),
-        ['Material / Beschreibung','Standort','Lagerort / Regal','Eigentümer','Menge','Stückwert','Wert','Status / Miete'],
-        detailsRows(g.lines),{0:{cellWidth:64},1:{cellWidth:34},2:{cellWidth:35},3:{cellWidth:30},4:{cellWidth:20},5:{cellWidth:21},6:{cellWidth:21},7:{cellWidth:37}},i>0);
+        ['Material / Beschreibung','Standort','Lagerort','Regal / Fach','Modul','Eigentümer','Menge','Stückwert','Wert','Status / Miete'],
+        detailsRows(g.lines),{0:{cellWidth:58},1:{cellWidth:24},2:{cellWidth:24},3:{cellWidth:24},4:{cellWidth:26},5:{cellWidth:28},6:{cellWidth:20},7:{cellWidth:18},8:{cellWidth:18},9:{cellWidth:22}},i>0);
     });
     pdf.save('BSW_Inventar_'+mode+'_'+new Date().toISOString().slice(0,10)+'.pdf');
   }
