@@ -683,7 +683,7 @@
     const due=new Date(sale.invoice_date+'T12:00:00');
     due.setDate(due.getDate()+Number(sale.payment_days||0));
     pdf.setTextColor(21,76,106);pdf.setFont('helvetica','bold');pdf.setFontSize(19);
-    pdf.text('RECHNUNG',14,18);
+    pdf.text(sale.status==='cancelled'?'RECHNUNG – STORNIERT':'RECHNUNG',14,18);
     pdf.setFont('helvetica','normal');pdf.setFontSize(10);pdf.setTextColor(55,67,75);
     pdf.text('Nr. '+sale.invoice_no,14,26);
     pdf.text('Datum '+fmtDate(sale.invoice_date),14,32);
@@ -722,7 +722,15 @@
     }
     pdf.setFont('helvetica','bold');pdf.text('TOTAL CHF',125,y);pdf.text(chf(sale.total),196,y,{align:'right'});y+=13;
     pdf.setFont('helvetica','normal');pdf.setFontSize(9);
-    pdf.text('Zahlbar bis: '+due.toLocaleDateString('de-CH')+' ('+sale.payment_days+' Tage)',14,y);y+=7;
+    if(sale.status==='cancelled'){
+      pdf.setFont('helvetica','bold');pdf.text('STORNIERT – diese Rechnung ist nicht mehr zur Zahlung fällig.',14,y);
+      pdf.setFont('helvetica','normal');y+=7;
+      const reason=pdf.splitTextToSize('Stornogrund: '+(sale.cancellation_reason||'–'),175);
+      if(y+reason.length*4>278){pdf.addPage();y=22;}
+      pdf.text(reason,14,y);y+=reason.length*4+4;
+    }else{
+      pdf.text('Zahlbar bis: '+due.toLocaleDateString('de-CH')+' ('+sale.payment_days+' Tage)',14,y);y+=7;
+    }
     if(sale.payment_details){
       const p=pdf.splitTextToSize(sale.payment_details,175);
       if(y+p.length*4>278){pdf.addPage();y=22;}
@@ -736,6 +744,56 @@
     pdf.save('BSW_Verkaufsrechnung_'+sale.invoice_no+'.pdf');
   }
 
+
+  function cancellationPdf(id){
+    const sale=state.sales.find(x=>x.id===id);
+    if(!sale||sale.status!=='cancelled')throw new Error('Ein Stornobeleg ist erst nach erfolgreicher Stornierung verfügbar.');
+    const lines=state.saleLines.filter(x=>x.sale_id===id).sort((a,b)=>a.position-b.position);
+    if(!lines.length)throw new Error('Rechnungspositionen für den Stornobeleg fehlen.');
+    if(!window.jspdf?.jsPDF)throw new Error('PDF-Bibliothek nicht geladen.');
+    const pdf=new window.jspdf.jsPDF({format:'a4',unit:'mm'});
+    if(typeof pdf.autoTable!=='function')throw new Error('PDF-Tabellenbibliothek nicht geladen.');
+    const when=d=>d?new Date(d).toLocaleDateString('de-CH'):'–';
+    const fmt=value=>chf(-Number(value));
+    pdf.setFont('helvetica','bold');pdf.setTextColor(24,80,107);pdf.setFontSize(19);
+    pdf.text('STORNOBELEG',14,18);
+    pdf.setFont('helvetica','normal');pdf.setFontSize(10);pdf.setTextColor(55,67,75);
+    pdf.text('Storno zu Rechnung '+sale.invoice_no,14,27);
+    pdf.text('Ursprüngliches Rechnungsdatum: '+when(sale.invoice_date+'T12:00:00'),14,33);
+    pdf.text('Storniert am: '+when(sale.cancelled_at),14,39);
+    pdf.setFont('helvetica','bold');pdf.text('Verkäufer',14,51);pdf.text('Rechnungsempfänger',111,51);
+    pdf.setFont('helvetica','normal');pdf.setFontSize(9);
+    pdf.text(pdf.splitTextToSize(sale.seller_name+'\n'+sale.seller_address,86),14,57);
+    pdf.text(pdf.splitTextToSize(sale.buyer_name+'\n'+sale.buyer_address,86),111,57);
+    pdf.autoTable({
+      startY:91,
+      head:[['Pos.','Stornierte Materialposition','Menge','Einzelpreis','Betrag']],
+      body:lines.map(l=>[String(l.position),l.item_name+(l.article_note?'\nNotiz: '+l.article_note:''),
+        qtyFmt(l.quantity)+' '+l.unit,chf(l.sale_unit_price),fmt(l.line_total)]),
+      theme:'striped',margin:{left:14,right:14,bottom:25},
+      styles:{font:'helvetica',fontSize:8,cellPadding:2,overflow:'linebreak'},
+      headStyles:{fillColor:[25,112,145],textColor:255},
+      columnStyles:{0:{cellWidth:10},1:{cellWidth:85},2:{cellWidth:22,halign:'right'},
+        3:{cellWidth:32,halign:'right'},4:{cellWidth:33,halign:'right'}},
+      didDrawPage(data){pdf.setFontSize(8);pdf.setTextColor(110);pdf.text('Storno '+sale.invoice_no+' · Seite '+data.pageNumber,196,286,{align:'right'});}
+    });
+    let y=pdf.lastAutoTable.finalY+10;
+    if(y+64>269){pdf.addPage();y=22;}
+    pdf.setFontSize(10);pdf.setTextColor(55);
+    pdf.text('Warenwert Storno',121,y);pdf.text(fmt(sale.subtotal),196,y,{align:'right'});y+=7;
+    pdf.text('Rabattkorrektur',121,y);pdf.text(chf(sale.discount_amount),196,y,{align:'right'});y+=7;
+    if(Number(sale.vat_rate)>0){pdf.text('MWST Storno ('+qtyFmt(sale.vat_rate)+' %)',121,y);
+      pdf.text(fmt(sale.vat_amount),196,y,{align:'right'});y+=7;}
+    pdf.setFont('helvetica','bold');pdf.text('STORNO TOTAL CHF',121,y);pdf.text(fmt(sale.total),196,y,{align:'right'});y+=12;
+    pdf.setFont('helvetica','normal');pdf.setFontSize(9);
+    const reason=pdf.splitTextToSize('Begründung: '+(sale.cancellation_reason||'–'),178);
+    if(y+reason.length*4>275){pdf.addPage();y=22;}
+    pdf.text(reason,14,y);y+=reason.length*4+6;
+    if(y+9>275){pdf.addPage();y=22;}
+    pdf.setFontSize(8);
+    pdf.text('Die Inventarausbuchung der ursprünglichen Rechnung wurde rückgängig gemacht.',14,y);
+    pdf.save('BSW_Storno_'+sale.invoice_no+'.pdf');
+  }
   function quotePdf(id){
     const sale=state.quotes.find(x=>x.id===id);
     if(!sale)throw new Error('Angebot nicht gefunden. Bitte Ansicht aktualisieren.');
