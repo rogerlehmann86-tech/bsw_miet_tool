@@ -470,7 +470,7 @@
     byId('invSaleTotals').innerHTML='<div>Zwischensumme <strong>'+chf(a.subtotal)+'</strong></div>'
       +'<div>Gesamtrabatt <strong>– '+(valid?chf(a.discount):'ungültig')+'</strong></div>'
       +'<div>MWST '+(a.rate===null?'(bitte wählen)':'('+qtyFmt(a.rate)+' %)')+' <strong>'+(a.vat===null?'–':chf(a.vat))+'</strong></div>'
-      +'<div class="inv-sale-grand">Rechnungsbetrag <strong>'+(a.total===null||!valid?'–':chf(a.total))+'</strong></div>';
+      +'<div class="inv-sale-grand">'+(byId('invSaleDocumentType').value==='quote'?'Angebotssumme':'Rechnungsbetrag')+' <strong>'+(a.total===null||!valid?'–':chf(a.total))+'</strong></div>';
   }
   async function saveSale(e){
     e.preventDefault();if(!isAdmin())return;
@@ -488,37 +488,94 @@
     if(!Number.isFinite(a.discount)||a.discount<0||a.discount>a.subtotal)return fail('Gesamtrabatt ungültig.');
     if(byId('invSaleDiscountType').value==='percent'&&num(byId('invSaleDiscount').value)>100)return fail('Maximal 100 % Rabatt.');
     if(a.rate===null)return fail('Bitte die MWST-Behandlung wählen.');
+    const quote=byId('invSaleDocumentType').value==='quote';
     const args={
       p_lines:items.map(x=>({id:x.id,quantity:x.quantity,unit_price:x.unit_price,note:x.note||''})),
       p_buyer_owner:byId('invSaleBuyerOwner').value||null,
       p_buyer_name:byId('invSaleBuyerName').value.trim(),
       p_buyer_address:byId('invSaleBuyerAddress').value.trim(),
       p_seller_address:byId('invSaleSellerAddress').value.trim(),
-      p_invoice_date:byId('invSaleInvoiceDate').value,p_discount_amount:a.discount,p_vat_rate:a.rate,
+      p_discount_amount:a.discount,p_vat_rate:a.rate,
       p_payment_days:Number(byId('invSalePaymentDays').value),
       p_payment_details:byId('invSalePaymentDetails').value.trim()||null,
       p_buyer_reference:byId('invSaleBuyerReference').value.trim()||null,
       p_general_note:byId('invSaleGeneralNote').value.trim()||null
     };
+    if(quote){
+      args.p_quote_id=byId('invQuoteEditId').value||null;
+      args.p_quote_date=byId('invSaleInvoiceDate').value;
+      args.p_valid_until=byId('invQuoteValidUntil').value;
+      if(!args.p_valid_until||args.p_valid_until<args.p_quote_date)return fail('Bitte eine gültige Angebotsfrist festlegen.');
+    }else args.p_invoice_date=byId('invSaleInvoiceDate').value;
     const button=byId('invSaleSave');button.disabled=true;
     let booked=null;
     try{
-      const {data,error}=await db.rpc('inventory_create_sale',args);
+      const {data,error}=await db.rpc(quote?'inventory_save_quote':'inventory_create_sale',args);
       if(error)throw error;
       booked=data;
       closeDialog('invSaleDialog');state.selected.clear();state.saleDraft=[];
       await refresh();
-      message('Verkauf '+data.invoice_no+' gebucht: '+data.count+' Position(en) ausgebucht, Betrag '+chf(data.total)+'. Rechnung im Archiv verfügbar.','success');
+      const no=quote?data.quote_no:data.invoice_no;
+      message(quote
+        ?'Angebot '+no+' '+(data.updated?'aktualisiert':'erstellt')+'. Es wurde kein Bestand abgebucht. PDF ist im Archiv verfügbar.'
+        :'Verkauf '+no+' gebucht: '+data.count+' Position(en) ausgebucht, Betrag '+chf(data.total)+'. Rechnung im Archiv verfügbar.','success');
       setTab('sales');
-      try{invoicePdf(data.id);}catch(pdfError){
-        message('Verkauf '+data.invoice_no+' ist gebucht. PDF-Download nicht möglich: '+(pdfError.message||pdfError)+'. Bitte im Verkaufsarchiv erneut versuchen.','error');
+      try{quote?quotePdf(data.id):invoicePdf(data.id);}catch(pdfError){
+        message((quote?'Angebot ':'Verkauf ')+no+' ist gespeichert. PDF-Download fehlgeschlagen: '+(pdfError.message||pdfError)+'. Bitte im Archiv erneut herunterladen.','error');
       }
     }catch(err){
-      if(booked)message('Verkauf '+booked.invoice_no+' wurde bereits gebucht und ausgebucht. Aktualisierung der Ansicht fehlgeschlagen: '+(err?.message||err)+'. Bitte die Seite neu laden, nicht nochmals verkaufen.','error');
+      if(booked)message((quote?'Angebot ':'Verkauf ')+(quote?booked.quote_no:booked.invoice_no)+' wurde bereits gespeichert. Aktualisierung der Ansicht fehlgeschlagen: '+(err?.message||err)+'. Bitte die Seite neu laden, nicht nochmals speichern.','error');
       else fail(err?.message||String(err));
     }finally{button.disabled=false;}
   }
 
+
+  function prepareQuoteConversion(id){
+    if(!isAdmin())return;
+    const q=state.quotes.find(x=>x.id===id);
+    if(!q||q.status!=='open')return message('Das Angebot ist nicht offen.','error');
+    const lines=state.quoteLines.filter(x=>x.quote_id===id);
+    if(!lines.length)return message('Das Angebot enthält keine Positionen.','error');
+    const issues=lines.filter(l=>{
+      const i=state.items.find(x=>x.id===l.item_id);
+      return !i||Number(i.quantity)<Number(l.quantity)||i.owner_id!==q.seller_owner_id;
+    });
+    byId('invConvertQuoteForm').reset();
+    byId('invConvertQuoteId').value=id;
+    byId('invConvertInvoiceDate').value=new Date().toLocaleDateString('sv-SE');
+    byId('invConvertQuoteSummary').textContent=q.quote_no+' · '+q.buyer_name+' · '+lines.length
+      +' Position(en) · '+chf(q.total)+'. '+(issues.length
+      ?'Achtung: Bestand oder Eigentümer abweichend bei '+issues.map(x=>x.item_name).join(', ')+'. Eine Umwandlung ist erst nach Bereinigung möglich.'
+      :'Der Bestand ist gemäss aktueller Ansicht ausreichend; bei der Buchung wird er erneut geprüft.');
+    byId('invConvertQuoteError').classList.toggle('hidden',issues.length===0);
+    byId('invConvertQuoteError').textContent=issues.length?'Bitte Positionen prüfen und Angebot gegebenenfalls bearbeiten.':'';
+    byId('invConvertQuoteSubmit').disabled=issues.length>0;
+    openDialog('invConvertQuoteDialog');
+  }
+  async function convertQuote(e){
+    e.preventDefault();if(!isAdmin())return;
+    const id=byId('invConvertQuoteId').value,button=byId('invConvertQuoteSubmit');
+    const box=byId('invConvertQuoteError');box.classList.add('hidden');
+    button.disabled=true;let booked=null;
+    try{
+      const {data,error}=await db.rpc('inventory_convert_quote',{
+        p_quote_id:id,p_invoice_date:byId('invConvertInvoiceDate').value
+      });
+      if(error)throw error;
+      booked=data;
+      closeDialog('invConvertQuoteDialog');
+      await refresh();
+      message('Angebot '+data.quote_no+' in Rechnung '+data.invoice_no+' umgewandelt. '
+        +data.count+' Materialposition(en) jetzt ausgebucht.','success');
+      setTab('sales');
+      try{invoicePdf(data.invoice_id);}catch(pdfError){
+        message('Rechnung '+data.invoice_no+' wurde gebucht. PDF nicht heruntergeladen: '+(pdfError.message||pdfError)+'. Über das Archiv erneut abrufen.','error');
+      }
+    }catch(err){
+      if(booked)message('Rechnung '+booked.invoice_no+' ist bereits gebucht. Anzeige nicht aktualisiert: '+(err?.message||err)+'. Bitte neu laden, nicht nochmals umwandeln.','error');
+      else{box.textContent=err?.message||String(err);box.classList.remove('hidden');}
+    }finally{button.disabled=false;}
+  }
   function invoicePdf(id){
     const sale=state.sales.find(x=>x.id===id);
     if(!sale)throw new Error('Verkaufsrechnung nicht gefunden. Bitte Ansicht aktualisieren.');
