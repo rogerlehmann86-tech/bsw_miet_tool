@@ -14,7 +14,7 @@
     const s=String(value).replace(/['’\s]/g,'').replace(',','.');
     const n=Number(s);return Number.isFinite(n)?n:null;
   };
-  const state={user:null,owners:[],sites:[],items:[],events:[],products:[],sales:[],saleLines:[],quotes:[],quoteLines:[],saleDraft:[],page:0,perPage:75,selected:new Set(),plan:null,busy:false};
+  const state={user:null,owners:[],sites:[],items:[],events:[],products:[],sales:[],saleLines:[],quotes:[],quoteLines:[],saleDraft:[],locationTerms:{storage:[],shelf:[],module:[]},page:0,perPage:75,selected:new Set(),plan:null,busy:false};
   const isAdmin=()=>state.user?.role==='admin';
   let storageChoices=[];
   let storageActiveIndex=-1;
@@ -41,14 +41,17 @@
     throw new Error('Mehr als 25’000 Datensätze. Bitte Datenabruf erweitern.');
   }
   async function refresh(){
-    const [owners,sites,items,events,products,sales,saleLines,quotes,quoteLines]=await Promise.all([
+    const [owners,sites,items,events,products,sales,saleLines,quotes,quoteLines,storages,shelves,modules]=await Promise.all([
       fetchAll('inventory_owners','name'),fetchAll('inventory_sites','name'),
       fetchAll('inventory_items','name'),fetchAll('inventory_events','created_at',false),
       fetchAll('products','name',true,'id,name,quantity,object_type'),
       fetchAll('inventory_sales','created_at',false),fetchAll('inventory_sale_lines','position'),
-      fetchAll('inventory_quotes','created_at',false),fetchAll('inventory_quote_lines','position')
+      fetchAll('inventory_quotes','created_at',false),fetchAll('inventory_quote_lines','position'),
+      fetchAll('inventory_storage_locations','name'),fetchAll('inventory_shelves','name'),
+      fetchAll('inventory_modules','name')
     ]);
-    Object.assign(state,{owners,sites,items,events,products,sales,saleLines,quotes,quoteLines});
+    Object.assign(state,{owners,sites,items,events,products,sales,saleLines,quotes,quoteLines,
+      locationTerms:{storage:storages,shelf:shelves,module:modules}});
     state.selected=new Set([...state.selected].filter(id=>items.some(x=>x.id===id)));
     updateSelectors();render();
   }
@@ -60,6 +63,15 @@
     const prev=el.value;el.innerHTML=(initialText===null?'':'<option value="">'+esc(initialText)+'</option>')+optionsHtml(items,prev);
     if(prev&&items.some(x=>x.id===prev))el.value=prev;
   }
+
+  const termKinds={storage:'Lagerort',shelf:'Regal / Fach',module:'Modul'};
+  function putLabelOptions(id,items,initialText){
+    const el=byId(id);if(!el)return;
+    const current=el.value;
+    el.innerHTML='<option value="">'+esc(initialText)+'</option>'
+      +items.map(t=>'<option value="'+esc(t.name)+'">'+esc(t.name)+'</option>').join('');
+    if(current&&items.some(t=>t.name===current))el.value=current;
+  }
   function updateSelectors(){
     ['invOwnerFilter','invMoveOwner','invEditOwner','invImportOwner'].forEach(id=>
       putOptions(id,state.owners,id==='invOwnerFilter'?'Alle':id==='invMoveOwner'?'Unverändert':null));
@@ -68,9 +80,16 @@
     putOptions('invSiteFilter',[...activeSites,{id:'__unassigned__',name:'Standort ungeklärt (prüfen)'}],'Alle Standorte');
     putOptions('invMoveSite',activeSites,'Unverändert');
     putOptions('invEditSite',activeSites,null);
-    const locations=[...new Set(state.items.flatMap(x=>[x.storage_location,x.shelf]).filter(Boolean))].sort(sortName);
-    storageChoices=locations;
+    storageChoices=state.locationTerms.storage.map(x=>x.name).sort(sortName);
     if(!byId('invStorageOptions').classList.contains('hidden'))renderStorageOptions();
+    putLabelOptions('invShelfFilter',state.locationTerms.shelf,'Alle Regale / Fächer');
+    putLabelOptions('invModuleFilter',state.locationTerms.module,'Alle Module');
+    putLabelOptions('invEditStorage',state.locationTerms.storage,'Kein Lagerort');
+    putLabelOptions('invEditShelf',state.locationTerms.shelf,'Kein Regal / Fach');
+    putLabelOptions('invEditModule',state.locationTerms.module,'Kein Modul');
+    putLabelOptions('invMoveStorage',state.locationTerms.storage,'Bisherigen Lagerort beibehalten');
+    putLabelOptions('invMoveShelf',state.locationTerms.shelf,'Bisheriges Regal / Fach beibehalten');
+    putLabelOptions('invModuleAssignSelect',state.locationTerms.module,'Ohne Modul (Zuordnung entfernen)');
     const cats=[...new Set(state.items.map(x=>x.category||'Ohne Kategorie'))].sort(sortName).map(x=>({id:x,name:x}));
     putOptions('invCategoryFilter',cats,'Alle');
     putOptions('invEditRental',state.products,'Kein Mietobjekt');
@@ -167,14 +186,18 @@
   }
   function filteredItems(){
     const search=norm(byId('invSearch').value),owner=byId('invOwnerFilter').value,site=byId('invSiteFilter').value,
-      storage=norm(byId('invStorageFilter').value),category=byId('invCategoryFilter').value,special=byId('invSpecialFilter').value;
+      storage=norm(byId('invStorageFilter').value),shelf=byId('invShelfFilter').value,
+      module=byId('invModuleFilter').value,category=byId('invCategoryFilter').value,
+      special=byId('invSpecialFilter').value;
     return state.items.filter(x=>{
       if(owner&&x.owner_id!==owner)return false;
       if(site==='__unassigned__'&&x.site_id!==null)return false;
       if(site&&site!=='__unassigned__'&&x.site_id!==site)return false;
-      const locationText=norm([x.storage_location,x.shelf].filter(Boolean).join(' '));
+      const locationText=norm(x.storage_location);
       if(storage&&!locationText.includes(storage)&&
          !locationText.replace(/[\s-]+/g,'').includes(storage.replace(/[\s-]+/g,'')))return false;
+      if(shelf&&x.shelf!==shelf)return false;
+      if(module&&x.module!==module)return false;
       if(category&&(x.category||'Ohne Kategorie')!==category)return false;
       if(special==='in_stock'&&!(Number(x.quantity)>0))return false;
       if(special==='unit_value_zero'&&!(Number(x.quantity)>0&&Number(x.unit_value)===0))return false;
@@ -220,6 +243,7 @@
     }).join(''):'<tr><td colspan="10">Keine Positionen für diese Filter gefunden.</td></tr>';
     byId('invSelectedCount').textContent=state.selected.size;
     byId('invSellSelectedCount').textContent=state.selected.size;
+    byId('invModuleSelectedCount').textContent=state.selected.size;
     byId('invSelectAll').checked=part.length>0&&part.every(x=>state.selected.has(x.id));
     byId('invListTotals').innerHTML='<strong>'+qtyFmt(list.length)+'</strong> Positionen · Wert der gefilterten Liste: <strong>'+chf(list.reduce((a,x)=>a+lineValue(x),0))+'</strong>';
     byId('invPageInfo').textContent='Seite '+(state.page+1)+' / '+pages;
@@ -1188,6 +1212,7 @@
       e.target.checked?state.selected.add(e.target.dataset.select):state.selected.delete(e.target.dataset.select);
       byId('invSelectedCount').textContent=state.selected.size;
     byId('invSellSelectedCount').textContent=state.selected.size;
+    byId('invModuleSelectedCount').textContent=state.selected.size;
     });
     byId('invItemsBody').addEventListener('click',e=>{
       const del=e.target.closest('[data-delete]')?.dataset.delete;
