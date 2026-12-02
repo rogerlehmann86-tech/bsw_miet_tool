@@ -368,6 +368,80 @@
         +'<td class="inv-quote-actions">'+buttons+'</td></tr>';
     }).join(''):'<tr><td colspan="7">Keine Rechnungen vorhanden.</td></tr>';
   }
+
+  const documentActionLabels={
+    cancel_sale:{title:'Rechnung stornieren',action:'inventory_cancel_sale',
+      message:'Die verkauften Mengen werden dem Inventar wieder hinzugefügt. Die Rechnung bleibt als storniert erhalten.',
+      confirm:'Ich bestätige die Stornierung und die Rückbuchung des Inventarbestands.',
+      button:'Rechnung stornieren'},
+    hide_sale:{title:'Stornierte Rechnung löschen',action:'inventory_hide_sale',
+      message:'Die Rechnung verschwindet aus der Standardübersicht. Sie bleibt mit Rechnungsnummer und Stornierung im Archiv gespeichert. Der Bestand wird nicht nochmals verändert.',
+      confirm:'Ich bestätige das Entfernen der stornierten Rechnung aus der Standardübersicht.',
+      button:'Stornierte Rechnung löschen'},
+    hide_quote:{title:'Angebot löschen',action:'inventory_hide_quote',
+      message:'Das Angebot verschwindet aus der Standardübersicht, bleibt jedoch im Archiv nachvollziehbar. Kein Materialbestand wird verändert.',
+      confirm:'Ich bestätige das Löschen dieses Angebots.',
+      button:'Angebot löschen'}
+  };
+  function prepareDocumentAction(type,id){
+    if(!isAdmin())return;
+    const conf=documentActionLabels[type];
+    const document=type==='hide_quote'?state.quotes.find(q=>q.id===id):state.sales.find(x=>x.id===id);
+    if(!conf||!document)return message('Beleg nicht gefunden. Bitte die Liste aktualisieren.','error');
+    if(document.deleted_at)return message('Dieser Beleg wurde bereits gelöscht.','error');
+    if(type==='cancel_sale'&&document.status!=='issued')return message('Diese Rechnung ist bereits storniert.','error');
+    if(type==='hide_sale'&&document.status!=='cancelled')return message('Rechnung zuerst stornieren, damit der Bestand wieder eingebucht wird.','error');
+    byId('invDocumentActionForm').reset();
+    byId('invDocumentActionType').value=type;
+    byId('invDocumentActionId').value=id;
+    byId('invDocumentActionTitle').textContent=conf.title;
+    byId('invDocumentActionDetails').textContent=
+      (type==='hide_quote'?document.quote_no:document.invoice_no)
+      +' · '+document.buyer_name+' · '+chf(document.total);
+    byId('invDocumentActionNotice').textContent=conf.message;
+    byId('invDocumentActionConfirmText').textContent=conf.confirm;
+    byId('invDocumentActionSave').textContent=conf.button;
+    byId('invDocumentActionSave').disabled=false;
+    byId('invDocumentActionError').classList.add('hidden');
+    openDialog('invDocumentActionDialog');
+  }
+  async function performDocumentAction(e){
+    e.preventDefault();
+    if(!isAdmin())return;
+    const type=byId('invDocumentActionType').value,conf=documentActionLabels[type];
+    const id=byId('invDocumentActionId').value,reason=byId('invDocumentActionReason').value.trim();
+    const errBox=byId('invDocumentActionError'),button=byId('invDocumentActionSave');
+    errBox.classList.add('hidden');
+    if(!conf)return;
+    if(reason.length<5){errBox.textContent='Bitte mindestens 5 Zeichen für den Grund eingeben.';errBox.classList.remove('hidden');return;}
+    button.disabled=true;
+    let completed=null;
+    try{
+      const payload=type==='hide_quote'
+        ?{p_quote_id:id,p_reason:reason}
+        :{p_sale_id:id,p_reason:reason};
+      const {data,error}=await db.rpc(conf.action,payload);
+      if(error)throw error;
+      completed=data;
+      closeDialog('invDocumentActionDialog');
+      await refresh();
+      setTab('sales');
+      const number=type==='hide_quote'?data.quote_no:data.invoice_no;
+      const msg=type==='cancel_sale'
+        ?'Rechnung '+number+' storniert. '+data.restored_positions+' Position(en) wurden dem Inventar wieder eingebucht. Der Stornobeleg ist verfügbar.'
+        :(type==='hide_sale'?'Rechnung ':'Angebot ')+number+' aus der Standardübersicht entfernt. Im Archiv bleibt der Vorgang erhalten.';
+      message(msg,'success');
+      if(type==='cancel_sale'){
+        try{cancellationPdf(id);}
+        catch(pdfError){message('Rechnung storniert und Material eingebucht. Stornobeleg-PDF konnte nicht heruntergeladen werden: '+(pdfError.message||pdfError)+'. Über das Archiv erneut laden.','error');}
+      }
+    }catch(err){
+      const msg=err?.message||String(err);
+      if(completed)message('Aktion wurde bereits ausgeführt. Aktualisierung fehlgeschlagen: '+msg+'. Bitte die Seite neu laden und nicht nochmals ausführen.','error');
+      else {errBox.textContent=msg;errBox.classList.remove('hidden');}
+    }finally{button.disabled=false;}
+  }
+
   function prepareSale(quoteId=null){
     if(!isAdmin())return;
     const existing=typeof quoteId==='string'?state.quotes.find(q=>q.id===quoteId):null;
