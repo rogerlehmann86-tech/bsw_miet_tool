@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=3">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="stylesheet" href="styles.css?v=1.1">
-<link rel="stylesheet" href="inventory.css?v=2">
+<link rel="stylesheet" href="inventory.css?v=3">
 </head><body>
 <header class="topbar"><div class="wrap brand-row">
   <div class="brand"><img class="official-logo" src="assets/logo.jpg" alt="Logo"><div class="brand-title">Gemeindeverband öffentliche Sicherheit<small>Bielersee Süd-West · Inventarverwaltung</small></div></div>
@@ -30,16 +30,18 @@
     <div class="inv-filters">
       <div class="field inv-search"><label for="invSearch">Suche</label><input type="search" id="invSearch" placeholder="Material, Beschreibung, Sortiment …"></div>
       <div class="field"><label for="invOwnerFilter">Eigentümer</label><select id="invOwnerFilter"><option value="">Alle</option></select></div>
-      <div class="field"><label for="invSiteFilter">Standort</label><select id="invSiteFilter"><option value="">Alle</option></select></div>
+      <div class="field"><label for="invSiteFilter">Standort</label><select id="invSiteFilter"><option value="">Alle Standorte</option></select></div>
+      <div class="field"><label for="invStorageFilter">Lagerort / Regal</label><input type="search" id="invStorageFilter" list="invStorageSuggestions" placeholder="z. B. 2700, BE 28364"><datalist id="invStorageSuggestions"></datalist></div>
       <div class="field"><label for="invCategoryFilter">Kategorie</label><select id="invCategoryFilter"><option value="">Alle</option></select></div>
       <div class="field"><label for="invSpecialFilter">Ansicht</label><select id="invSpecialFilter"><option value="">Alle Positionen</option><option value="in_stock">Nur mit Bestand</option><option value="unit_value_zero">Mit Bestand, ohne Stückpreis</option><option value="rental">Mit Mietobjekt verknüpft</option><option value="unlinked">Noch nicht mit Mietobjekt verknüpft</option><option value="review">Wert prüfen</option></select></div>
     </div>
+    <p id="invLocationNotice" class="notice small hidden"></p>
     <div class="inv-export"><label for="invPdfMode"><strong>PDF-Auswertung:</strong></label><select id="invPdfMode"><option value="current">Aktuell gefilterte Materialliste</option><option value="all">Gesamtinventar</option><option value="owners">Zusammenfassung je Eigentümer</option><option value="sites">Zusammenfassung je Standort</option><option value="categories">Zusammenfassung je Kategorie</option><option value="owner-details">Alle Eigentümer mit Materialdetails</option><option value="site-details">Alle Standorte mit Materialdetails</option><option value="rental">Mit Mietobjekten verknüpfte Positionen</option><option value="review">Zu prüfende Werte</option><option value="events">Bewegungsjournal</option></select><button class="btn primary" id="invExportPdf">PDF herunterladen</button><button class="btn" id="invExportCsv">Liste als CSV</button></div>
-    <div class="inv-table-scroll"><table class="inv-table"><thead><tr><th class="inv-admin"><input type="checkbox" id="invSelectAll" title="Alle sichtbaren Positionen auswählen"></th><th>Material / Detail</th><th>Standort / Lagerort</th><th>Eigentümer</th><th class="inv-number">Menge</th><th class="inv-number">Stückwert</th><th class="inv-number">Gesamtwert</th><th>Zuordnung</th><th class="inv-admin"></th></tr></thead><tbody id="invItemsBody"></tbody></table></div>
+    <div class="inv-table-scroll"><table class="inv-table"><thead><tr><th class="inv-admin"><input type="checkbox" id="invSelectAll" title="Alle sichtbaren Positionen auswählen"></th><th>Material / Detail</th><th>Standort</th><th>Lagerort / Regal</th><th>Eigentümer</th><th class="inv-number">Menge</th><th class="inv-number">Stückwert</th><th class="inv-number">Gesamtwert</th><th>Zuordnung</th><th class="inv-admin"></th></tr></thead><tbody id="invItemsBody"></tbody></table></div>
     <div class="inv-footer"><div id="invListTotals" class="small"></div><div class="button-row"><button class="btn small inv-admin" id="invSelectFiltered">Gefilterte auswählen</button><button class="btn small inv-admin" id="invClearSelected">Auswahl löschen</button><button class="btn small" id="invPrev">← Zurück</button><span id="invPageInfo" class="small"></span><button class="btn small" id="invNext">Weiter →</button></div></div>
   </div>
   <div id="invOwnersTab" class="inv-tab-content hidden"><div class="inv-head"><h3>Eigentümer und Inventarwerte</h3><button class="btn primary inv-admin" id="invAddOwner">+ Eigentümer</button></div><div id="invOwnersList"></div></div>
-  <div id="invSitesTab" class="inv-tab-content hidden"><div class="inv-head"><h3>Standorte und Inventarwerte</h3><button class="btn primary inv-admin" id="invAddSite">+ Standort</button></div><div id="invSitesList"></div></div>
+  <div id="invSitesTab" class="inv-tab-content hidden"><div class="inv-head"><h3>Standorte und Inventarwerte</h3><p class="small muted">Vier zentrale Standorte; ungeklärte Zuordnungen werden separat ausgewiesen.</p></div><div id="invSitesList"></div></div>
   <div id="invEventsTab" class="inv-tab-content hidden"><div class="inv-head"><div><h3>Eigentumsübertragungen und Standortwechsel</h3><p class="small muted">Jeder Vorgang bleibt nachvollziehbar; zusammengehörige Übertragungen haben dieselbe Vorgangsnummer.</p></div><button class="btn" id="invEventsPdf">PDF Bewegungsjournal</button></div><div class="inv-table-scroll"><table class="inv-table"><thead><tr><th>Datum</th><th>Art</th><th>Material</th><th class="inv-number">Menge</th><th class="inv-number">Wert</th><th>Von → Nach</th><th>Bemerkung</th></tr></thead><tbody id="invEventsBody"></tbody></table></div></div>
 </section>
 <p class="small muted inv-footnote">Inventarwert = Bestand × Stückwert. Die Miettarife im Reservationsportal sind davon unabhängig. Eigentumsübertragungen ändern die Vermietbarkeit nicht.</p>
@@ -84,5 +86,5 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
-<script src="inventory.js?v=4"></script>
+<script src="inventory.js?v=5"></script>
 </body></html>
