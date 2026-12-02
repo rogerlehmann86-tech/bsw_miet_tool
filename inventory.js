@@ -384,21 +384,26 @@
     if(!state.saleDraft[i])return;
     state.saleDraft[i][key]=key==='note'?el.value:num(el.value);
     if(key!=='note'){
-      const ln=state.saleDraft[i],amount=Number(ln.quantity)*Number(ln.unit_price);
+      const ln=state.saleDraft[i],amount=saleLineCents(ln)/100;
       const target=byId('invSaleLines').querySelector('[data-sale-total="'+i+'"]');
-      if(target)target.textContent=Number.isFinite(amount)&&amount>=0?chf(Math.round(amount*100)/100):'–';
+      if(target)target.textContent=Number.isFinite(amount)&&amount>=0?chf(amount):'–';
       renderSaleTotals();
     }
   }
+  // Geldbeträge in Rappen berechnen, damit drei Nachkommastellen bei Mengen
+  // und zwei bei Einzelpreisen keine schleichenden Gleitkommadifferenzen erzeugen.
+  function saleLineCents(x){
+    return Math.round(Math.round(Number(x.quantity)*1000)*Math.round(Number(x.unit_price)*100)/1000);
+  }
   function saleAmounts(){
-    const subtotal=Math.round(state.saleDraft.reduce((a,x)=>
-      a+Math.round(Number(x.quantity)*Number(x.unit_price)*100)/100,0)*100)/100;
+    const subtotalCents=state.saleDraft.reduce((a,x)=>a+saleLineCents(x),0);
     const raw=num(byId('invSaleDiscount').value),percent=byId('invSaleDiscountType').value==='percent';
-    const discount=raw===null?NaN:Math.round((percent?subtotal*raw/100:raw)*100)/100;
+    const discountCents=raw===null?NaN:percent?Math.round(subtotalCents*raw/100):Math.round(raw*100);
     const rate=num(byId('invSaleVat').value);
-    const taxable=subtotal-discount;
-    const vat=rate===null?null:Math.round(taxable*rate)/100;
-    return {subtotal,discount,vat,rate,total:vat===null?null:Math.round((taxable+vat)*100)/100};
+    const vatCents=rate===null?null:Math.round((subtotalCents-discountCents)*Math.round(rate*10)/1000);
+    return {subtotal:subtotalCents/100,discount:discountCents/100,
+      vat:vatCents===null?null:vatCents/100,rate,
+      total:vatCents===null?null:(subtotalCents-discountCents+vatCents)/100};
   }
   function renderSaleTotals(){
     const a=saleAmounts(),valid=Number.isFinite(a.subtotal)&&Number.isFinite(a.discount)&&a.discount>=0&&a.discount<=a.subtotal;
@@ -436,9 +441,11 @@
       p_general_note:byId('invSaleGeneralNote').value.trim()||null
     };
     const button=byId('invSaleSave');button.disabled=true;
+    let booked=null;
     try{
       const {data,error}=await db.rpc('inventory_create_sale',args);
       if(error)throw error;
+      booked=data;
       closeDialog('invSaleDialog');state.selected.clear();state.saleDraft=[];
       await refresh();
       message('Verkauf '+data.invoice_no+' gebucht: '+data.count+' Position(en) ausgebucht, Betrag '+chf(data.total)+'. Rechnung im Archiv verfügbar.','success');
@@ -446,8 +453,10 @@
       try{invoicePdf(data.id);}catch(pdfError){
         message('Verkauf '+data.invoice_no+' ist gebucht. PDF-Download nicht möglich: '+(pdfError.message||pdfError)+'. Bitte im Verkaufsarchiv erneut versuchen.','error');
       }
-    }catch(err){fail(err?.message||String(err));}
-    finally{button.disabled=false;}
+    }catch(err){
+      if(booked)message('Verkauf '+booked.invoice_no+' wurde bereits gebucht und ausgebucht. Aktualisierung der Ansicht fehlgeschlagen: '+(err?.message||err)+'. Bitte die Seite neu laden, nicht nochmals verkaufen.','error');
+      else fail(err?.message||String(err));
+    }finally{button.disabled=false;}
   }
 
   function invoicePdf(id){
