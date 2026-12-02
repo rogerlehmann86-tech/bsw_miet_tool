@@ -1321,7 +1321,7 @@
     document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>closeDialog(b.dataset.close)));
     document.querySelectorAll('.inv-tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
     setupStorageDropdown();
-    ['invSearch','invStorageFilter','invOwnerFilter','invSiteFilter','invCategoryFilter','invSpecialFilter'].forEach(id=>
+    ['invSearch','invStorageFilter','invOwnerFilter','invSiteFilter','invShelfFilter','invModuleFilter','invCategoryFilter','invSpecialFilter'].forEach(id=>
       byId(id).addEventListener(['invSearch','invStorageFilter'].includes(id)?'input':'change',()=>{state.page=0;renderItems();setAdminView();}));
     byId('invPrev').addEventListener('click',()=>{state.page--;renderItems();setAdminView();});
     byId('invNext').addEventListener('click',()=>{state.page++;renderItems();setAdminView();});
@@ -1351,6 +1351,17 @@
       const filter=e.target.closest('[data-filtergroup]');
       if(filter)applyGroupFilter(filter.dataset.filtergroup,filter.dataset.id);
     });
+    byId('invLocationsTab').addEventListener('click',e=>{
+      const create=e.target.closest('[data-term-new]');
+      if(create){prepareLocationTerm('create',create.dataset.termNew);return;}
+      const action=e.target.closest('[data-term-action]');
+      if(action){prepareLocationTerm(action.dataset.termAction,action.dataset.termKind,action.dataset.termId);return;}
+      const view=e.target.closest('[data-term-view]');
+      if(view)filterByTerm(view.dataset.termView,view.dataset.termName);
+    });
+    byId('invTermForm').addEventListener('submit',e=>saveLocationTerm(e).catch(notifyError));
+    byId('invModuleAssignBtn').addEventListener('click',prepareModuleAssignment);
+    byId('invModuleAssignForm').addEventListener('submit',e=>assignModuleBatch(e).catch(notifyError));
     byId('invNewItem').addEventListener('click',()=>editItem(''));
     byId('invItemForm').addEventListener('submit',e=>saveItem(e).catch(notifyError));
     byId('invAdjustBtn').addEventListener('click',()=>adjustQty().catch(notifyError));
