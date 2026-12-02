@@ -223,21 +223,26 @@
     const selected=state.items.filter(x=>state.selected.has(x.id));
     if(!selected.length)return message('Bitte mindestens eine Materialposition auswählen.','error');
     if(selected.length>2000)return message('Pro Vorgang sind maximal 2’000 Positionen möglich.','error');
-    if(selected.some(x=>Number(x.quantity)<=0))return message('Positionen mit Bestand 0 können nicht übertragen werden.','error');
     byId('invMoveForm').reset();
-    byId('invMoveSelected').textContent=selected.length===1?selected[0].name+' · Bestand '+qtyFmt(selected[0].quantity):selected.length+' ausgewählte Materialpositionen (jeweils gesamte Menge)';
     const single=selected.length===1;
-    byId('invMoveQtyBox').classList.toggle('hidden',!single);
-    byId('invMoveQty').value=single?selected[0].quantity:'';
-    byId('invMoveQty').max=single?selected[0].quantity:'';
+    const empty=single&&Number(selected[0].quantity)===0;
+    byId('invMoveSelected').textContent=single
+      ? selected[0].name+' · Bestand '+qtyFmt(selected[0].quantity)+(empty?' · Nur Eigentümer-/Standortzuordnung (Bestand bleibt 0)':'')
+      :selected.length+' ausgewählte Materialpositionen (jeweils gesamter Bestand, inklusive Positionen mit Bestand 0)';
+    byId('invMoveQtyBox').classList.toggle('hidden',!single||empty);
+    byId('invMoveQty').disabled=!single||empty;
+    byId('invMoveQty').value=single&&!empty?selected[0].quantity:'';
+    byId('invMoveQty').max=single&&!empty?selected[0].quantity:'';
     byId('invMoveStorage').disabled=true;byId('invMoveShelf').disabled=true;
     openDialog('invMoveDialog');
   }
   async function saveMove(e){
     e.preventDefault();if(!isAdmin())return;
     const selected=state.items.filter(x=>state.selected.has(x.id));
-    const lines=selected.map(x=>({id:x.id,quantity:selected.length===1?num(byId('invMoveQty').value):Number(x.quantity)}));
-    if(lines.some(x=>x.quantity===null||x.quantity<=0))throw new Error('Bitte eine gültige Menge angeben.');
+    if(!selected.length)throw new Error('Bitte mindestens eine Materialposition auswählen.');
+    const lines=selected.map(x=>({id:x.id,quantity:selected.length===1&&Number(x.quantity)>0?num(byId('invMoveQty').value):Number(x.quantity)}));
+    if(lines.some((line,i)=>line.quantity===null||line.quantity<0||line.quantity>Number(selected[i].quantity)||(line.quantity===0&&Number(selected[i].quantity)!==0)))
+      throw new Error('Bitte eine gültige Menge angeben. Bestand 0 darf nur als vollständige Eigentümer-/Standortzuordnung übertragen werden.');
     const storageChange=byId('invMoveStorageCheck').checked;
     const payload={
       p_lines:lines,p_new_owner:byId('invMoveOwner').value||null,p_new_site:byId('invMoveSite').value||null,
