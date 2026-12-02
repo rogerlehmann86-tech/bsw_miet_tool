@@ -155,7 +155,7 @@
   function renderEvents(){
     byId('invEventsBody').innerHTML=state.events.slice(0,2000).map(e=>{
       const from=ownerName(e.from_owner_id)+' / '+siteName(e.from_site_id);
-      const to=e.action==='deletion'?'Entfernt':ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id);
+      const to=e.action==='deletion'?'Entfernt':e.action==='sale'?'Verkauft / aus Inventar ausgebucht':ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id);
       return '<tr><td>'+esc(new Date(e.created_at).toLocaleString('de-CH'))+'<div class="inv-sub">'+esc(e.batch_id.slice(0,8))+'</div></td><td>'+esc(eventType(e.action))+'</td><td>'+esc(e.item_name)+'</td><td class="inv-number">'+qtyFmt(e.quantity)+'</td><td class="inv-number">'+chf(Number(e.quantity)*Number(e.unit_value))+'</td><td><span class="inv-sub">'+esc(from)+'</span><div>→ '+esc(to)+'</div></td><td>'+esc(e.note||'')+'</td></tr>';
     }).join('')||'<tr><td colspan="7">Noch keine Bewegungen vorhanden.</td></tr>';
   }
@@ -352,7 +352,8 @@
     byId('invSaleSeller').value=ownerName(seller);
     const previous=state.sales.find(s=>s.seller_owner_id===seller);
     byId('invSaleSellerAddress').value=previous?.seller_address||'';
-    byId('invSaleSelected').textContent=lines.length+' Materialposition(en) · Verkäufer: '+ownerName(seller);
+    byId('invSaleSelected').textContent=lines.length+' Materialposition(en) · Verkäufer: '+ownerName(seller)
+      +(lines.some(x=>x.rental_product_id)?' · Achtung: Verknüpfte Mietobjekte müssen gegebenenfalls separat in der Vermietung angepasst werden.':'');
     byId('invSaleDiscount').value='0';byId('invSalePaymentDays').value='30';
     byId('invSaleError').classList.add('hidden');byId('invSaleError').textContent='';
     byId('invSaleLines').innerHTML=lines.map((x,i)=>
@@ -367,10 +368,10 @@
   }
   function onSaleBuyerSelect(){
     const id=byId('invSaleBuyerOwner').value;
-    if(!id)return;
+    if(!id){byId('invSaleBuyerName').value='';byId('invSaleBuyerAddress').value='';return;}
     byId('invSaleBuyerName').value=ownerName(id);
     const last=state.sales.find(s=>s.buyer_owner_id===id);
-    if(last)byId('invSaleBuyerAddress').value=last.buyer_address||'';
+    byId('invSaleBuyerAddress').value=last?.buyer_address||'';
   }
   function onSaleLineInput(e){
     const el=e.target;
@@ -574,7 +575,7 @@
         new Date(e.created_at).toLocaleString('de-CH'),eventType(e.action),e.item_name,qtyFmt(e.quantity),
         chf(Number(e.quantity)*Number(e.unit_value)),
         ownerName(e.from_owner_id)+' / '+siteName(e.from_site_id),
-        e.action==='deletion'?'Entfernt':ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id),
+        e.action==='deletion'?'Entfernt':e.action==='sale'?'Verkauft / aus Inventar ausgebucht':ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id),
         (e.note||'')+' ['+String(e.batch_id).slice(0,8)+']'
       ]),{2:{cellWidth:48},5:{cellWidth:42},6:{cellWidth:42},7:{cellWidth:45}});
     pdf.save('BSW_Inventar_Bewegungsjournal_'+new Date().toISOString().slice(0,10)+'.pdf');
