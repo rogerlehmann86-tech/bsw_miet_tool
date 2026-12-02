@@ -152,11 +152,11 @@
        +list.map(g=>'<tr><td><strong>'+esc(g.name)+'</strong></td><td class="inv-number">'+qtyFmt(g.lines.length)+'</td><td class="inv-number">'+qtyFmt(g.qty)+'</td><td class="inv-number"><strong>'+chf(g.total)+'</strong></td><td><button type="button" class="btn small" data-group="'+esc(kind)+'" data-id="'+esc(kind==='site'&&g.id===null?'__unassigned__':g.id)+'">PDF Materialliste</button> <button type="button" class="btn small" data-filtergroup="'+esc(kind)+'" data-id="'+esc(kind==='site'&&g.id===null?'__unassigned__':g.id)+'">Liste anzeigen</button></td></tr>').join('')
        +'</tbody></table></div>';
   }
-  function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur',deletion:'Artikel gelöscht',sale:'Verkauf / Ausbuchung'})[type]||type;}
+  function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur',deletion:'Artikel gelöscht',sale:'Verkauf / Ausbuchung',sale_cancellation:'Rechnungsstorno / Bestand zurückgebucht'})[type]||type;}
   function renderEvents(){
     byId('invEventsBody').innerHTML=state.events.slice(0,2000).map(e=>{
       const from=ownerName(e.from_owner_id)+' / '+siteName(e.from_site_id);
-      const to=e.action==='deletion'?'Entfernt':e.action==='sale'?'Verkauft / aus Inventar ausgebucht':ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id);
+      const to=e.action==='deletion'?'Entfernt':e.action==='sale'?'Verkauft / aus Inventar ausgebucht':e.action==='sale_cancellation'?'Wieder eingebucht: '+ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id):ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id);
       return '<tr><td>'+esc(new Date(e.created_at).toLocaleString('de-CH'))+'<div class="inv-sub">'+esc(e.batch_id.slice(0,8))+'</div></td><td>'+esc(eventType(e.action))+'</td><td>'+esc(e.item_name)+'</td><td class="inv-number">'+qtyFmt(e.quantity)+'</td><td class="inv-number">'+chf(Number(e.quantity)*Number(e.unit_value))+'</td><td><span class="inv-sub">'+esc(from)+'</span><div>→ '+esc(to)+'</div></td><td>'+esc(e.note||'')+'</td></tr>';
     }).join('')||'<tr><td colspan="7">Noch keine Bewegungen vorhanden.</td></tr>';
   }
@@ -328,26 +328,45 @@
   }
 
 
+
+  function showArchived(){return !!byId('invShowArchivedDocuments')?.checked;}
   function renderQuotes(){
-    byId('invQuotesBody').innerHTML=state.quotes.length?state.quotes.map(q=>
-      '<tr><td><strong>'+esc(q.quote_no)+'</strong><div class="inv-sub">'+esc(q.quote_date)+'</div></td>'
-      +'<td>'+esc(q.seller_name)+'</td><td>'+esc(q.buyer_name)+'</td>'
-      +'<td>'+esc(q.valid_until)+'</td><td class="inv-number">'+chf(q.total)+'</td>'
-      +'<td>'+esc(q.status==='converted'?'In Rechnung umgewandelt':'Offen')+(q.status==='converted'&&q.sale_id?'<div class="inv-sub">'+esc(state.sales.find(x=>x.id===q.sale_id)?.invoice_no||'')+'</div>':'')+'</td>'
-      +'<td class="inv-quote-actions"><button type="button" class="btn small" data-quote-pdf="'+esc(q.id)+'">PDF-Angebot</button>'
-      +(q.status==='open'?'<button type="button" class="btn small" data-quote-edit="'+esc(q.id)+'">Bearbeiten</button>'
-       +'<button type="button" class="btn small primary" data-quote-convert="'+esc(q.id)+'">In Rechnung umwandeln</button>':'')
-      +'</td></tr>'
-    ).join(''):'<tr><td colspan="7">Noch keine Angebote vorhanden.</td></tr>';
+    const records=state.quotes.filter(q=>showArchived()||!q.deleted_at);
+    byId('invQuotesBody').innerHTML=records.length?records.map(q=>{
+      const deleted=!!q.deleted_at;
+      const invoice=q.sale_id?state.sales.find(s=>s.id===q.sale_id):null;
+      let status=deleted?'Gelöscht':q.status==='converted'?'In Rechnung umgewandelt':'Offen';
+      if(!deleted&&q.status==='converted'&&invoice?.status==='cancelled')status='Rechnung storniert';
+      const buttons='<button type="button" class="btn small" data-quote-pdf="'+esc(q.id)+'">PDF-Angebot</button>'
+        +(!deleted&&q.status==='open'?'<button type="button" class="btn small" data-quote-edit="'+esc(q.id)+'">Bearbeiten</button>'
+          +'<button type="button" class="btn small primary" data-quote-convert="'+esc(q.id)+'">In Rechnung umwandeln</button>':'')
+        +(!deleted?'<button type="button" class="btn small inv-danger" data-document-action="hide_quote" data-doc-id="'+esc(q.id)+'">Löschen</button>':'');
+      return '<tr class="'+(deleted?'inv-archived-row':'')+'"><td><strong>'+esc(q.quote_no)+'</strong>'
+        +'<div class="inv-sub">'+esc(q.quote_date)+'</div></td>'
+        +'<td>'+esc(q.seller_name)+'</td><td>'+esc(q.buyer_name)+'</td>'
+        +'<td>'+esc(q.valid_until)+'</td><td class="inv-number">'+chf(q.total)+'</td>'
+        +'<td>'+esc(status)+(q.status==='converted'&&q.sale_id?'<div class="inv-sub">'+esc(invoice?.invoice_no||'')+'</div>':'')
+        +(deleted?'<div class="inv-sub">'+esc(q.deletion_reason||'')+'</div>':'')+'</td>'
+        +'<td class="inv-quote-actions">'+buttons+'</td></tr>';
+    }).join(''):'<tr><td colspan="7">Keine Angebote vorhanden.</td></tr>';
   }
   function renderSales(){
-    byId('invSalesBody').innerHTML=state.sales.length?state.sales.map(s=>
-      '<tr><td><strong>'+esc(s.invoice_no)+'</strong><div class="inv-sub">'+esc(s.invoice_date)+'</div></td>'
-      +'<td>'+esc(s.seller_name)+'</td><td>'+esc(s.buyer_name)+'</td>'
-      +'<td class="inv-number">'+chf(s.discount_amount)+'</td>'
-      +'<td class="inv-number"><strong>'+chf(s.total)+'</strong></td>'
-      +'<td><button type="button" class="btn small" data-sale-pdf="'+esc(s.id)+'">PDF-Rechnung</button></td></tr>'
-    ).join(''):'<tr><td colspan="6">Noch keine Verkäufe vorhanden.</td></tr>';
+    const records=state.sales.filter(x=>showArchived()||!x.deleted_at);
+    byId('invSalesBody').innerHTML=records.length?records.map(s=>{
+      const cancelled=s.status==='cancelled',deleted=!!s.deleted_at;
+      const status=deleted?'Gelöscht (storniert)':cancelled?'Storniert':'Offen / gebucht';
+      const buttons='<button type="button" class="btn small" data-sale-pdf="'+esc(s.id)+'">PDF-Rechnung</button>'
+        +(cancelled?'<button type="button" class="btn small" data-sale-cancellation-pdf="'+esc(s.id)+'">Stornobeleg</button>':'')
+        +(!deleted&&!cancelled?'<button type="button" class="btn small inv-danger" data-document-action="cancel_sale" data-doc-id="'+esc(s.id)+'">Stornieren</button>':'')
+        +(!deleted&&cancelled?'<button type="button" class="btn small inv-danger" data-document-action="hide_sale" data-doc-id="'+esc(s.id)+'">Löschen</button>':'');
+      return '<tr class="'+(deleted?'inv-archived-row':'')+'"><td><strong>'+esc(s.invoice_no)+'</strong>'
+        +'<div class="inv-sub">'+esc(s.invoice_date)+'</div></td>'
+        +'<td>'+esc(s.seller_name)+'</td><td>'+esc(s.buyer_name)+'</td>'
+        +'<td class="inv-number">'+chf(s.discount_amount)+'</td>'
+        +'<td class="inv-number"><strong>'+chf(s.total)+'</strong></td>'
+        +'<td>'+esc(status)+(cancelled?'<div class="inv-sub">'+esc(s.cancellation_reason||'')+'</div>':'')+'</td>'
+        +'<td class="inv-quote-actions">'+buttons+'</td></tr>';
+    }).join(''):'<tr><td colspan="7">Keine Rechnungen vorhanden.</td></tr>';
   }
   function prepareSale(quoteId=null){
     if(!isAdmin())return;
@@ -769,7 +788,7 @@
         new Date(e.created_at).toLocaleString('de-CH'),eventType(e.action),e.item_name,qtyFmt(e.quantity),
         chf(Number(e.quantity)*Number(e.unit_value)),
         ownerName(e.from_owner_id)+' / '+siteName(e.from_site_id),
-        e.action==='deletion'?'Entfernt':e.action==='sale'?'Verkauft / aus Inventar ausgebucht':ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id),
+        e.action==='deletion'?'Entfernt':e.action==='sale'?'Verkauft / aus Inventar ausgebucht':e.action==='sale_cancellation'?'Wieder eingebucht: '+ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id):ownerName(e.to_owner_id)+' / '+siteName(e.to_site_id),
         (e.note||'')+' ['+String(e.batch_id).slice(0,8)+']'
       ]),{2:{cellWidth:48},5:{cellWidth:42},6:{cellWidth:42},7:{cellWidth:45}});
     pdf.save('BSW_Inventar_Bewegungsjournal_'+new Date().toISOString().slice(0,10)+'.pdf');
