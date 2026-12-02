@@ -957,8 +957,18 @@
     byId('invItemForm').addEventListener('submit',e=>saveItem(e).catch(notifyError));
     byId('invAdjustBtn').addEventListener('click',()=>adjustQty().catch(notifyError));
     byId('invTransferBtn').addEventListener('click',moveSelection);
-    byId('invSellBtn').addEventListener('click',prepareSale);
+    byId('invSellBtn').addEventListener('click',()=>prepareSale());
     byId('invSaleForm').addEventListener('submit',e=>saveSale(e).catch(notifyError));
+    byId('invSaleDocumentType').addEventListener('change',updateSaleDocumentType);
+    byId('invConvertQuoteForm').addEventListener('submit',e=>convertQuote(e).catch(notifyError));
+    byId('invQuotesBody').addEventListener('click',e=>{
+      const pdf=e.target.closest('[data-quote-pdf]')?.dataset.quotePdf;
+      if(pdf){try{quotePdf(pdf);}catch(err){notifyError(err);}return;}
+      const edit=e.target.closest('[data-quote-edit]')?.dataset.quoteEdit;
+      if(edit){prepareSale(edit);return;}
+      const convert=e.target.closest('[data-quote-convert]')?.dataset.quoteConvert;
+      if(convert)prepareQuoteConversion(convert);
+    });
     byId('invSaleBuyerOwner').addEventListener('change',onSaleBuyerSelect);
     for(const id of ['invSaleDiscount','invSaleDiscountType','invSaleVat'])byId(id).addEventListener('input',renderSaleTotals);
     byId('invSaleLines').addEventListener('input',onSaleLineInput);
