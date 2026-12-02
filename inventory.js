@@ -327,6 +327,127 @@
     const {error}=await db.from(table).insert({name});
     if(error)throw error;await refresh();message(label+' «'+name+'» erstellt.','success');
   }
+
+  function renderSales(){
+    byId('invSalesBody').innerHTML=state.sales.length?state.sales.map(s=>
+      '<tr><td><strong>'+esc(s.invoice_no)+'</strong><div class="inv-sub">'+esc(s.invoice_date)+'</div></td>'
+      +'<td>'+esc(s.seller_name)+'</td><td>'+esc(s.buyer_name)+'</td>'
+      +'<td class="inv-number">'+chf(s.discount_amount)+'</td>'
+      +'<td class="inv-number"><strong>'+chf(s.total)+'</strong></td>'
+      +'<td><button type="button" class="btn small" data-sale-pdf="'+esc(s.id)+'">PDF-Rechnung</button></td></tr>'
+    ).join(''):'<tr><td colspan="6">Noch keine Verkäufe vorhanden.</td></tr>';
+  }
+  function prepareSale(){
+    if(!isAdmin())return;
+    const lines=state.items.filter(x=>state.selected.has(x.id));
+    if(!lines.length)return message('Bitte zuerst Materialpositionen für den Verkauf auswählen.','error');
+    if(lines.length>100)return message('Pro Rechnung sind höchstens 100 Positionen möglich.','error');
+    if(lines.some(x=>Number(x.quantity)<=0))return message('Material ohne Bestand kann nicht verkauft werden. Bitte Auswahl prüfen.','error');
+    const owners=new Set(lines.map(x=>x.owner_id));
+    if(owners.size!==1)return message('Bitte pro bisherigem Eigentümer eine separate Rechnung erstellen. Nach Eigentümer filtern und neu auswählen.','error');
+    const seller=[...owners][0];
+    state.saleDraft=lines.map(x=>({id:x.id,quantity:Number(x.quantity),unit_price:Number(x.unit_value),note:''}));
+    byId('invSaleForm').reset();
+    byId('invSaleInvoiceDate').value=new Date().toLocaleDateString('sv-SE');
+    byId('invSaleSeller').value=ownerName(seller);
+    const previous=state.sales.find(s=>s.seller_owner_id===seller);
+    byId('invSaleSellerAddress').value=previous?.seller_address||'';
+    byId('invSaleSelected').textContent=lines.length+' Materialposition(en) · Verkäufer: '+ownerName(seller);
+    byId('invSaleDiscount').value='0';byId('invSalePaymentDays').value='30';
+    byId('invSaleError').classList.add('hidden');byId('invSaleError').textContent='';
+    byId('invSaleLines').innerHTML=lines.map((x,i)=>
+      '<tr><td><strong>'+esc(x.name)+'</strong><div class="inv-sub">'+esc([x.description,siteName(x.site_id),x.storage_location].filter(Boolean).join(' · '))+'</div></td>'
+      +'<td class="inv-number">'+qtyFmt(x.quantity)+' '+esc(x.unit)+'</td>'
+      +'<td><input type="number" aria-label="Menge '+esc(x.name)+'" min="0.001" max="'+esc(x.quantity)+'" step="0.001" required data-sale-qty="'+i+'" value="'+esc(x.quantity)+'"></td>'
+      +'<td><input type="number" aria-label="Preis '+esc(x.name)+'" min="0" step="0.01" required data-sale-price="'+i+'" value="'+esc(Number(x.unit_value).toFixed(2))+'"></td>'
+      +'<td class="inv-number"><strong data-sale-total="'+i+'">'+chf(Number(x.quantity)*Number(x.unit_value))+'</strong></td>'
+      +'<td><textarea aria-label="Notiz '+esc(x.name)+'" data-sale-note="'+i+'" rows="2" maxlength="1000" placeholder="Optional"></textarea></td></tr>'
+    ).join('');
+    renderSaleTotals();openDialog('invSaleDialog');
+  }
+  function onSaleBuyerSelect(){
+    const id=byId('invSaleBuyerOwner').value;
+    if(!id)return;
+    byId('invSaleBuyerName').value=ownerName(id);
+    const last=state.sales.find(s=>s.buyer_owner_id===id);
+    if(last)byId('invSaleBuyerAddress').value=last.buyer_address||'';
+  }
+  function onSaleLineInput(e){
+    const el=e.target;
+    let key=null;
+    if(el.dataset.saleQty!==undefined)key='quantity';
+    if(el.dataset.salePrice!==undefined)key='unit_price';
+    if(el.dataset.saleNote!==undefined)key='note';
+    if(!key)return;
+    const i=Number(el.dataset.saleQty??el.dataset.salePrice??el.dataset.saleNote);
+    if(!state.saleDraft[i])return;
+    state.saleDraft[i][key]=key==='note'?el.value:num(el.value);
+    if(key!=='note'){
+      const ln=state.saleDraft[i],amount=Number(ln.quantity)*Number(ln.unit_price);
+      const target=byId('invSaleLines').querySelector('[data-sale-total="'+i+'"]');
+      if(target)target.textContent=Number.isFinite(amount)&&amount>=0?chf(Math.round(amount*100)/100):'–';
+      renderSaleTotals();
+    }
+  }
+  function saleAmounts(){
+    const subtotal=Math.round(state.saleDraft.reduce((a,x)=>
+      a+Math.round(Number(x.quantity)*Number(x.unit_price)*100)/100,0)*100)/100;
+    const raw=num(byId('invSaleDiscount').value),percent=byId('invSaleDiscountType').value==='percent';
+    const discount=raw===null?NaN:Math.round((percent?subtotal*raw/100:raw)*100)/100;
+    const rate=num(byId('invSaleVat').value);
+    const taxable=subtotal-discount;
+    const vat=rate===null?null:Math.round(taxable*rate)/100;
+    return {subtotal,discount,vat,rate,total:vat===null?null:Math.round((taxable+vat)*100)/100};
+  }
+  function renderSaleTotals(){
+    const a=saleAmounts(),valid=Number.isFinite(a.subtotal)&&Number.isFinite(a.discount)&&a.discount>=0&&a.discount<=a.subtotal;
+    byId('invSaleTotals').innerHTML='<div>Zwischensumme <strong>'+chf(a.subtotal)+'</strong></div>'
+      +'<div>Gesamtrabatt <strong>– '+(valid?chf(a.discount):'ungültig')+'</strong></div>'
+      +'<div>MWST '+(a.rate===null?'(bitte wählen)':'('+qtyFmt(a.rate)+' %)')+' <strong>'+(a.vat===null?'–':chf(a.vat))+'</strong></div>'
+      +'<div class="inv-sale-grand">Rechnungsbetrag <strong>'+(a.total===null||!valid?'–':chf(a.total))+'</strong></div>';
+  }
+  async function saveSale(e){
+    e.preventDefault();if(!isAdmin())return;
+    const box=byId('invSaleError');box.classList.add('hidden');
+    const fail=msg=>{box.textContent=msg;box.classList.remove('hidden');};
+    if(!window.jspdf?.jsPDF||typeof window.jspdf.jsPDF.prototype.autoTable!=='function')return fail('PDF-Bibliothek nicht geladen. Bitte die Seite neu laden.');
+    const items=state.saleDraft.map(x=>({...x}));
+    if(!items.length)return fail('Keine Verkaufspositionen vorhanden.');
+    if(items.some(x=>x.quantity===null||x.quantity<=0||x.quantity!==Math.round(x.quantity*1000)/1000||
+      x.unit_price===null||x.unit_price<0||x.unit_price!==Math.round(x.unit_price*100)/100))
+      return fail('Bitte Mengen und Preise prüfen (maximal drei bzw. zwei Dezimalstellen).');
+    if(items.some(x=>{const original=state.items.find(i=>i.id===x.id);return !original||x.quantity>Number(original.quantity);}))
+      return fail('Eine Menge überschreitet den verfügbaren Bestand.');
+    const a=saleAmounts();
+    if(!Number.isFinite(a.discount)||a.discount<0||a.discount>a.subtotal)return fail('Gesamtrabatt ungültig.');
+    if(byId('invSaleDiscountType').value==='percent'&&num(byId('invSaleDiscount').value)>100)return fail('Maximal 100 % Rabatt.');
+    if(a.rate===null)return fail('Bitte die MWST-Behandlung wählen.');
+    const args={
+      p_lines:items.map(x=>({id:x.id,quantity:x.quantity,unit_price:x.unit_price,note:x.note||''})),
+      p_buyer_owner:byId('invSaleBuyerOwner').value||null,
+      p_buyer_name:byId('invSaleBuyerName').value.trim(),
+      p_buyer_address:byId('invSaleBuyerAddress').value.trim(),
+      p_seller_address:byId('invSaleSellerAddress').value.trim(),
+      p_invoice_date:byId('invSaleInvoiceDate').value,p_discount_amount:a.discount,p_vat_rate:a.rate,
+      p_payment_days:Number(byId('invSalePaymentDays').value),
+      p_payment_details:byId('invSalePaymentDetails').value.trim()||null,
+      p_buyer_reference:byId('invSaleBuyerReference').value.trim()||null,
+      p_general_note:byId('invSaleGeneralNote').value.trim()||null
+    };
+    const button=byId('invSaleSave');button.disabled=true;
+    try{
+      const {data,error}=await db.rpc('inventory_create_sale',args);
+      if(error)throw error;
+      closeDialog('invSaleDialog');state.selected.clear();state.saleDraft=[];
+      await refresh();
+      message('Verkauf '+data.invoice_no+' gebucht: '+data.count+' Position(en) ausgebucht, Betrag '+chf(data.total)+'. Rechnung im Archiv verfügbar.','success');
+      setTab('sales');
+      try{invoicePdf(data.id);}catch(pdfError){
+        message('Verkauf '+data.invoice_no+' ist gebucht. PDF-Download nicht möglich: '+(pdfError.message||pdfError)+'. Bitte im Verkaufsarchiv erneut versuchen.','error');
+      }
+    }catch(err){fail(err?.message||String(err));}
+    finally{button.disabled=false;}
+  }
   function tabular(rows,head,label){
     const js=window.jspdf;
     if(!js?.jsPDF)throw new Error('Die PDF-Bibliothek ist nicht verfügbar. Bitte Seite neu laden und Internetverbindung prüfen.');
