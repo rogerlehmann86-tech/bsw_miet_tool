@@ -89,6 +89,10 @@
     putLabelOptions('invEditModule',state.locationTerms.module,'Kein Modul');
     putLabelOptions('invMoveStorage',state.locationTerms.storage,'Bisherigen Lagerort beibehalten');
     putLabelOptions('invMoveShelf',state.locationTerms.shelf,'Bisheriges Regal / Fach beibehalten');
+    for(const [id,label] of [
+      ['invMoveStorage','Lagerortzuordnung ausdrücklich entfernen'],
+      ['invMoveShelf','Regal-/Fachzuordnung ausdrücklich entfernen']
+    ])byId(id).insertAdjacentHTML('beforeend','<option value="__clear__">'+esc(label)+'</option>');
     putLabelOptions('invModuleAssignSelect',state.locationTerms.module,'Ohne Modul (Zuordnung entfernen)');
     const cats=[...new Set(state.items.map(x=>x.category||'Ohne Kategorie'))].sort(sortName).map(x=>({id:x,name:x}));
     putOptions('invCategoryFilter',cats,'Alle');
