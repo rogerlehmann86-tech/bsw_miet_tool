@@ -349,34 +349,82 @@
       +'<td><button type="button" class="btn small" data-sale-pdf="'+esc(s.id)+'">PDF-Rechnung</button></td></tr>'
     ).join(''):'<tr><td colspan="6">Noch keine Verkäufe vorhanden.</td></tr>';
   }
-  function prepareSale(){
+  function prepareSale(quoteId=null){
     if(!isAdmin())return;
-    const lines=state.items.filter(x=>state.selected.has(x.id));
+    const existing=typeof quoteId==='string'?state.quotes.find(q=>q.id===quoteId):null;
+    if(quoteId&&typeof quoteId==='string'&&(!existing||existing.status!=='open'))
+      return message('Angebot kann nicht mehr bearbeitet werden.','error');
+    const previousLines=existing?state.quoteLines.filter(x=>x.quote_id===existing.id).sort((a,b)=>a.position-b.position):[];
+    if(existing&&previousLines.some(x=>!x.item_id||!state.items.some(i=>i.id===x.item_id)))
+      return message('Mindestens ein Angebotsartikel existiert nicht mehr im Inventar. Das PDF bleibt verfügbar, aber das Angebot kann so nicht bearbeitet werden.','error');
+    const lines=existing?previousLines.map(x=>state.items.find(i=>i.id===x.item_id))
+      :state.items.filter(x=>state.selected.has(x.id));
     if(!lines.length)return message('Bitte zuerst Materialpositionen für den Verkauf auswählen.','error');
-    if(lines.length>100)return message('Pro Rechnung sind höchstens 100 Positionen möglich.','error');
+    if(lines.length>100)return message('Pro Beleg sind höchstens 100 Positionen möglich.','error');
     if(lines.some(x=>Number(x.quantity)<=0))return message('Material ohne Bestand kann nicht verkauft werden. Bitte Auswahl prüfen.','error');
     const owners=new Set(lines.map(x=>x.owner_id));
     if(owners.size!==1)return message('Bitte pro bisherigem Eigentümer eine separate Rechnung erstellen. Nach Eigentümer filtern und neu auswählen.','error');
     const seller=[...owners][0];
-    state.saleDraft=lines.map(x=>({id:x.id,quantity:Number(x.quantity),unit_price:Number(x.unit_value),note:''}));
+    state.saleDraft=lines.map(x=>{
+      const prior=previousLines.find(q=>q.item_id===x.id);
+      return {id:x.id,quantity:Number(prior?.quantity??x.quantity),unit_price:Number(prior?.sale_unit_price??x.unit_value),
+        note:prior?.article_note||''};
+    });
     byId('invSaleForm').reset();
-    byId('invSaleInvoiceDate').value=new Date().toLocaleDateString('sv-SE');
+    byId('invQuoteEditId').value=existing?.id||'';
+    byId('invSaleDocumentType').value='quote';
+    byId('invSaleDocumentType').disabled=!!existing;
+    const today=new Date().toLocaleDateString('sv-SE');
+    const until=new Date();until.setDate(until.getDate()+30);
+    byId('invSaleInvoiceDate').value=existing?.quote_date||today;
+    byId('invQuoteValidUntil').value=existing?.valid_until||until.toLocaleDateString('sv-SE');
     byId('invSaleSeller').value=ownerName(seller);
-    const previous=state.sales.find(s=>s.seller_owner_id===seller);
+    const previous=existing||state.quotes.find(q=>q.seller_owner_id===seller)||state.sales.find(s=>s.seller_owner_id===seller);
     byId('invSaleSellerAddress').value=previous?.seller_address||'';
-    byId('invSaleSelected').textContent=lines.length+' Materialposition(en) · Verkäufer: '+ownerName(seller)
+    if(existing){
+      byId('invSaleBuyerOwner').value=existing.buyer_owner_id||'';
+      byId('invSaleBuyerName').value=existing.buyer_name||'';
+      byId('invSaleBuyerAddress').value=existing.buyer_address||'';
+      byId('invSaleBuyerReference').value=existing.buyer_reference||'';
+      byId('invSalePaymentDays').value=existing.payment_days;
+      byId('invSalePaymentDetails').value=existing.payment_details||'';
+      byId('invSaleGeneralNote').value=existing.general_note||'';
+      byId('invSaleVat').value=String(Number(existing.vat_rate));
+    }
+    byId('invSaleSelected').textContent=(existing?existing.quote_no+' bearbeiten · ':'')+lines.length+' Materialposition(en) · Verkäufer: '+ownerName(seller)
       +(lines.some(x=>x.rental_product_id)?' · Achtung: Verknüpfte Mietobjekte müssen gegebenenfalls separat in der Vermietung angepasst werden.':'');
-    byId('invSaleDiscount').value='0';byId('invSalePaymentDays').value='30';
+    byId('invSaleDiscount').value=existing?String(existing.discount_amount):'0';
+    byId('invSaleDiscountType').value='chf';
+    if(!existing)byId('invSalePaymentDays').value='30';
     byId('invSaleError').classList.add('hidden');byId('invSaleError').textContent='';
     byId('invSaleLines').innerHTML=lines.map((x,i)=>
       '<tr><td><strong>'+esc(x.name)+'</strong><div class="inv-sub">'+esc([x.description,siteName(x.site_id),x.storage_location].filter(Boolean).join(' · '))+'</div></td>'
       +'<td class="inv-number">'+qtyFmt(x.quantity)+' '+esc(x.unit)+'</td>'
-      +'<td><input type="number" aria-label="Menge '+esc(x.name)+'" min="0.001" max="'+esc(x.quantity)+'" step="0.001" required data-sale-qty="'+i+'" value="'+esc(x.quantity)+'"></td>'
-      +'<td><input type="number" aria-label="Preis '+esc(x.name)+'" min="0" step="0.01" required data-sale-price="'+i+'" value="'+esc(Number(x.unit_value).toFixed(2))+'"></td>'
-      +'<td class="inv-number"><strong data-sale-total="'+i+'">'+chf(Number(x.quantity)*Number(x.unit_value))+'</strong></td>'
-      +'<td><textarea aria-label="Notiz '+esc(x.name)+'" data-sale-note="'+i+'" rows="2" maxlength="1000" placeholder="Optional"></textarea></td></tr>'
+      +'<td><input type="number" aria-label="Menge '+esc(x.name)+'" min="0.001" max="'+esc(x.quantity)+'" step="0.001" required data-sale-qty="'+i+'" value="'+esc(state.saleDraft[i].quantity)+'"></td>'
+      +'<td><input type="number" aria-label="Preis '+esc(x.name)+'" min="0" step="0.01" required data-sale-price="'+i+'" value="'+esc(state.saleDraft[i].unit_price.toFixed(2))+'"></td>'
+      +'<td class="inv-number"><strong data-sale-total="'+i+'">'+chf(saleLineCents(state.saleDraft[i])/100)+'</strong></td>'
+      +'<td><textarea aria-label="Notiz '+esc(x.name)+'" data-sale-note="'+i+'" rows="2" maxlength="1000" placeholder="Optional">'+esc(state.saleDraft[i].note)+'</textarea></td></tr>'
     ).join('');
+    updateSaleDocumentType();
     renderSaleTotals();openDialog('invSaleDialog');
+  }
+
+  function updateSaleDocumentType(){
+    const quote=byId('invSaleDocumentType').value==='quote';
+    const editing=!!byId('invQuoteEditId').value;
+    byId('invQuoteValidBox').classList.toggle('hidden',!quote);
+    byId('invQuoteValidUntil').required=quote;
+    byId('invSaleDocumentDateLabel').textContent=quote?'Angebotsdatum *':'Rechnungsdatum *';
+    byId('invSaleTitle').textContent=quote?(editing?'Angebot bearbeiten':'Angebot erstellen'):'Verkauf buchen und Rechnung erstellen';
+    byId('invSaleConfirmLabel').textContent=quote
+      ?'Ich bestätige das Angebot (noch keine Bestandsausbuchung oder Reservierung).'
+      :'Ich bestätige den Verkauf und die definitive Ausbuchung der gewählten Bestände.';
+    byId('invSaleSave').textContent=quote?(editing?'Änderungen am Angebot speichern und PDF erstellen':'Angebot speichern und PDF erstellen')
+      :'Verkauf buchen und PDF-Rechnung erstellen';
+    byId('invSaleInfo').textContent=quote
+      ?'Ein Angebot reserviert kein Material und verändert keine Bestände. Es kann bis zur Umwandlung in eine Rechnung bearbeitet werden.'
+      :'Die Rechnung bucht die gewählten Mengen endgültig aus dem Inventar aus. Die Bestände werden vor der Buchung geprüft.';
+    renderSaleTotals();
   }
   function onSaleBuyerSelect(){
     const id=byId('invSaleBuyerOwner').value;
