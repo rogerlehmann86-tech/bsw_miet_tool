@@ -230,17 +230,19 @@
     const begin=state.page*state.perPage,part=list.slice(begin,begin+state.perPage);
     const body=byId('invItemsBody');
     body.innerHTML=part.length?part.map(x=>{
-      const detail=[x.description,x.module].filter(Boolean).map(esc).join(' · ');
+      const detail=[x.description].filter(Boolean).map(esc).join(' · ');
       const val=x.value_status==='needs_review'?'<span class="inv-warning">Wert prüfen</span>':x.value_status==='calculated'?'<span class="inv-sub">Berechnet</span>':'';
       return '<tr><td class="inv-admin"><input type="checkbox" data-select="'+esc(x.id)+'" '+(state.selected.has(x.id)?'checked':'')+'></td>'
       +'<td><strong>'+esc(x.name)+'</strong><div class="inv-sub">'+detail+'</div>'+val+'</td>'
       +'<td>'+(x.site_id?esc(siteName(x.site_id)):'<span class="inv-warning">Standort ungeklärt</span>')+'</td>'
-      +'<td>'+esc(x.storage_location||'–')+'<div class="inv-sub">'+esc(x.shelf||'')+'</div></td>'
+      +'<td>'+esc(x.storage_location||'–')+'</td>'
+      +'<td>'+esc(x.shelf||'–')+'</td>'
+      +'<td>'+esc(x.module||'–')+'</td>'
       +'<td>'+esc(ownerName(x.owner_id))+'</td><td class="inv-number">'+qtyFmt(x.quantity)+' '+esc(x.unit||'')+'</td>'
       +'<td class="inv-number">'+chf(x.unit_value)+'</td><td class="inv-number"><strong>'+chf(lineValue(x))+'</strong></td>'
       +'<td>'+(x.rental_product_id?'<span class="inv-link">'+esc(productName(x.rental_product_id)||'Mietobjekt')+'</span>':'<span class="inv-sub">Nur Inventar</span>')+'</td>'
       +'<td class="inv-admin"><div class="inv-row-actions"><button type="button" class="btn small" data-edit="'+esc(x.id)+'">Bearbeiten</button><button type="button" class="btn small inv-danger" data-delete="'+esc(x.id)+'" aria-label="Artikel '+esc(x.name)+' löschen">Löschen</button></div></td></tr>';
-    }).join(''):'<tr><td colspan="10">Keine Positionen für diese Filter gefunden.</td></tr>';
+    }).join(''):'<tr><td colspan="12">Keine Positionen für diese Filter gefunden.</td></tr>';
     byId('invSelectedCount').textContent=state.selected.size;
     byId('invSellSelectedCount').textContent=state.selected.size;
     byId('invModuleSelectedCount').textContent=state.selected.size;
@@ -269,7 +271,7 @@
        +list.map(g=>'<tr><td><strong>'+esc(g.name)+'</strong></td><td class="inv-number">'+qtyFmt(g.lines.length)+'</td><td class="inv-number">'+qtyFmt(g.qty)+'</td><td class="inv-number"><strong>'+chf(g.total)+'</strong></td><td><button type="button" class="btn small" data-group="'+esc(kind)+'" data-id="'+esc(kind==='site'&&g.id===null?'__unassigned__':g.id)+'">PDF Materialliste</button> <button type="button" class="btn small" data-filtergroup="'+esc(kind)+'" data-id="'+esc(kind==='site'&&g.id===null?'__unassigned__':g.id)+'">Liste anzeigen</button></td></tr>').join('')
        +'</tbody></table></div>';
   }
-  function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur',deletion:'Artikel gelöscht',sale:'Verkauf / Ausbuchung',sale_cancellation:'Rechnungsstorno / Bestand zurückgebucht'})[type]||type;}
+  function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur',deletion:'Artikel gelöscht',sale:'Verkauf / Ausbuchung',sale_cancellation:'Rechnungsstorno / Bestand zurückgebucht',module_assignment:'Modulzuordnung geändert'})[type]||type;}
   function renderEvents(){
     byId('invEventsBody').innerHTML=state.events.slice(0,2000).map(e=>{
       const from=ownerName(e.from_owner_id)+' / '+siteName(e.from_site_id);
@@ -277,18 +279,19 @@
       return '<tr><td>'+esc(new Date(e.created_at).toLocaleString('de-CH'))+'<div class="inv-sub">'+esc(e.batch_id.slice(0,8))+'</div></td><td>'+esc(eventType(e.action))+'</td><td>'+esc(e.item_name)+'</td><td class="inv-number">'+qtyFmt(e.quantity)+'</td><td class="inv-number">'+chf(Number(e.quantity)*Number(e.unit_value))+'</td><td><span class="inv-sub">'+esc(from)+'</span><div>→ '+esc(to)+'</div></td><td>'+esc(e.note||'')+'</td></tr>';
     }).join('')||'<tr><td colspan="7">Noch keine Bewegungen vorhanden.</td></tr>';
   }
-  function render(){renderKpis();renderItems();renderGroups('owner');renderGroups('site');renderEvents();renderSales();renderQuotes();setAdminView();}
+  function render(){renderKpis();renderItems();renderGroups('owner');renderGroups('site');renderLocationTerms();renderEvents();renderSales();renderQuotes();setAdminView();}
   function setAdminView(){
     document.querySelectorAll('.inv-admin').forEach(el=>el.classList.toggle('hidden',!isAdmin()));
   }
   function setTab(name){
     document.querySelectorAll('.inv-tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));
-    ['items','owners','sites','sales','events'].forEach(tab=>byId('inv'+tab[0].toUpperCase()+tab.slice(1)+'Tab').classList.toggle('hidden',name!==tab));
+    ['items','owners','sites','locations','sales','events'].forEach(tab=>byId('inv'+tab[0].toUpperCase()+tab.slice(1)+'Tab').classList.toggle('hidden',name!==tab));
   }
   function applyGroupFilter(type,id){
     byId('invOwnerFilter').value=type==='owner'?id:'';
     byId('invSiteFilter').value=type==='site'?id:'';
-    byId('invCategoryFilter').value='';byId('invSearch').value='';byId('invStorageFilter').value='';byId('invSpecialFilter').value='';
+    byId('invCategoryFilter').value='';byId('invSearch').value='';byId('invStorageFilter').value='';
+    byId('invShelfFilter').value='';byId('invModuleFilter').value='';byId('invSpecialFilter').value='';
     state.page=0;setTab('items');renderItems();
     document.querySelector('.inv-panel')?.scrollIntoView({behavior:'smooth'});
   }
