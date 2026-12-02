@@ -17,7 +17,7 @@
   const state={user:null,owners:[],sites:[],items:[],events:[],products:[],page:0,perPage:75,selected:new Set(),plan:null,busy:false};
   const isAdmin=()=>state.user?.role==='admin';
   const ownerName=id=>state.owners.find(x=>x.id===id)?.name||'–';
-  const siteName=id=>id?state.sites.find(x=>x.id===id)?.name||'Unbekannter Standort':'Standort ungeklärt';
+  const siteName=id=>id&&id!=='__unassigned__'?state.sites.find(x=>x.id===id)?.name||'Unbekannter Standort':'Standort ungeklärt';
   const productName=id=>state.products.find(x=>x.id===id)?.name||'';
   const lineValue=item=>Number(item.quantity||0)*Number(item.unit_value||0);
   const sortName=(a,b)=>a.localeCompare(b,'de-CH',{numeric:true});
@@ -490,22 +490,45 @@
     }catch(err){notifyError(err);}
     finally{byId('invPreviewImport').disabled=false;}
   }
+  function mapImportLocation(item){
+    const source=item.source_sheet||'';
+    const loc=norm(item.storage_location);
+    const aliases={
+      'inforama':'Inforama Ins','ins':'Inforama Ins','inforama ins':'Inforama Ins',
+      'täuffelen':'KP Täuffelen','kp täuffelen':'KP Täuffelen','kp eingangsbereich':'KP Täuffelen',
+      'mörigen':'ZSA Mörigen','zsa mörigen':'ZSA Mörigen',
+      'erlach':'ZSA Erlach','zsa erlach':'ZSA Erlach'
+    };
+    let target=aliases[loc]||null;
+    if(source==='Notfalltreffpunkte')return {site_id:null,storage_location:'NTP – '+(item.storage_location||'Ort unbekannt')};
+    if(!target){
+      const legacy={'Stao Ins':'Inforama Ins','Stao Täuffelen':'KP Täuffelen','Stao Mörigen':'ZSA Mörigen','Stao Erlach':'ZSA Erlach'};
+      target=legacy[source]||null;
+    }
+    if(!target){
+      const historical=new Set(state.items.filter(x=>x.source_sheet===source&&x.site_id).map(x=>x.site_id));
+      if(historical.size===1){
+        const id=[...historical][0];
+        target=siteName(id);
+      }
+    }
+    const site=state.sites.find(x=>x.active&&x.name===target);
+    if(!site)throw new Error('Standort bei '+item.name+' (Blatt «'+source+'») nicht eindeutig. Bitte den physischen Standort in der Excel-Spalte «Lagerort» angeben.');
+    const storage= /^(?:[0-9]+|BE\s*[0-9]+)\s*-/.test(source)?source:
+      source==='Fahrzeuge'&&!['Fahrzeuge','Anhänger'].includes(item.category)&&/\bBE\s*([0-9]{4,6})\b/i.test(item.description||'')
+        ?'BE '+item.description.match(/\bBE\s*([0-9]{4,6})\b/i)[1]:
+      item.storage_location==='KP Eingangsbereich'?item.storage_location:null;
+    return {site_id:site.id,storage_location:storage};
+  }
   async function commitImport(){
     if(!isAdmin()||!state.plan?.pending?.length)return;
     const owner=byId('invImportOwner').value;
     if(!owner)return message('Bitte einen Eigentümer für den Import auswählen.','error');
     const plan=state.plan;
-    const sites=[...new Set(plan.pending.map(x=>x.source_sheet))];
     byId('invCommitImport').disabled=true;
     try{
-      if(sites.length){
-        const {error}=await db.from('inventory_sites').upsert(sites.map(name=>({name})),{onConflict:'name',ignoreDuplicates:true});
-        if(error)throw error;
-      }
-      const nextSites=await fetchAll('inventory_sites','name');
-      const ids=new Map(nextSites.map(s=>[s.name,s.id]));
-      const rows=plan.pending.map(({source_sheet,...x})=>({...x,source_sheet,site_id:ids.get(source_sheet),owner_id:owner}));
-      if(rows.some(x=>!x.site_id))throw new Error('Standortzuordnung unvollständig.');
+      // Excel-Tabellenblätter sind keine Standorte: vier physische Standorte beibehalten.
+      const rows=plan.pending.map(x=>({...x,...mapImportLocation(x),owner_id:owner}));
       let done=0;
       for(let p=0;p<rows.length;p+=100){
         const {error}=await db.from('inventory_items').upsert(rows.slice(p,p+100),{onConflict:'import_key',ignoreDuplicates:true});
