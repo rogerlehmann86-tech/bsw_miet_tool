@@ -1360,7 +1360,7 @@
       if(view)filterByTerm(view.dataset.termView,view.dataset.termName);
     });
     byId('invTermForm').addEventListener('submit',e=>saveLocationTerm(e).catch(notifyError));
-    byId('invModuleAssignBtn').addEventListener('click',prepareModuleAssignment);
+    byId('invAssignModuleBtn').addEventListener('click',prepareModuleAssignment);
     byId('invModuleAssignForm').addEventListener('submit',e=>assignModuleBatch(e).catch(notifyError));
     byId('invNewItem').addEventListener('click',()=>editItem(''));
     byId('invItemForm').addEventListener('submit',e=>saveItem(e).catch(notifyError));
