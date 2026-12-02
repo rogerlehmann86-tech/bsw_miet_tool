@@ -14,7 +14,7 @@
     const s=String(value).replace(/['’\s]/g,'').replace(',','.');
     const n=Number(s);return Number.isFinite(n)?n:null;
   };
-  const state={user:null,owners:[],sites:[],items:[],events:[],products:[],sales:[],saleLines:[],saleDraft:[],page:0,perPage:75,selected:new Set(),plan:null,busy:false};
+  const state={user:null,owners:[],sites:[],items:[],events:[],products:[],sales:[],saleLines:[],quotes:[],quoteLines:[],saleDraft:[],page:0,perPage:75,selected:new Set(),plan:null,busy:false};
   const isAdmin=()=>state.user?.role==='admin';
   const ownerName=id=>state.owners.find(x=>x.id===id)?.name||'–';
   const siteName=id=>id&&id!=='__unassigned__'?state.sites.find(x=>x.id===id)?.name||'Unbekannter Standort':'Standort ungeklärt';
@@ -39,13 +39,14 @@
     throw new Error('Mehr als 25’000 Datensätze. Bitte Datenabruf erweitern.');
   }
   async function refresh(){
-    const [owners,sites,items,events,products,sales,saleLines]=await Promise.all([
+    const [owners,sites,items,events,products,sales,saleLines,quotes,quoteLines]=await Promise.all([
       fetchAll('inventory_owners','name'),fetchAll('inventory_sites','name'),
       fetchAll('inventory_items','name'),fetchAll('inventory_events','created_at',false),
       fetchAll('products','name',true,'id,name,quantity,object_type'),
-      fetchAll('inventory_sales','created_at',false),fetchAll('inventory_sale_lines','position')
+      fetchAll('inventory_sales','created_at',false),fetchAll('inventory_sale_lines','position'),
+      fetchAll('inventory_quotes','created_at',false),fetchAll('inventory_quote_lines','position')
     ]);
-    Object.assign(state,{owners,sites,items,events,products,sales,saleLines});
+    Object.assign(state,{owners,sites,items,events,products,sales,saleLines,quotes,quoteLines});
     state.selected=new Set([...state.selected].filter(id=>items.some(x=>x.id===id)));
     updateSelectors();render();
   }
@@ -159,7 +160,7 @@
       return '<tr><td>'+esc(new Date(e.created_at).toLocaleString('de-CH'))+'<div class="inv-sub">'+esc(e.batch_id.slice(0,8))+'</div></td><td>'+esc(eventType(e.action))+'</td><td>'+esc(e.item_name)+'</td><td class="inv-number">'+qtyFmt(e.quantity)+'</td><td class="inv-number">'+chf(Number(e.quantity)*Number(e.unit_value))+'</td><td><span class="inv-sub">'+esc(from)+'</span><div>→ '+esc(to)+'</div></td><td>'+esc(e.note||'')+'</td></tr>';
     }).join('')||'<tr><td colspan="7">Noch keine Bewegungen vorhanden.</td></tr>';
   }
-  function render(){renderKpis();renderItems();renderGroups('owner');renderGroups('site');renderEvents();renderSales();setAdminView();}
+  function render(){renderKpis();renderItems();renderGroups('owner');renderGroups('site');renderEvents();renderSales();renderQuotes();setAdminView();}
   function setAdminView(){
     document.querySelectorAll('.inv-admin').forEach(el=>el.classList.toggle('hidden',!isAdmin()));
   }
@@ -326,6 +327,19 @@
     if(error)throw error;await refresh();message(label+' «'+name+'» erstellt.','success');
   }
 
+
+  function renderQuotes(){
+    byId('invQuotesBody').innerHTML=state.quotes.length?state.quotes.map(q=>
+      '<tr><td><strong>'+esc(q.quote_no)+'</strong><div class="inv-sub">'+esc(q.quote_date)+'</div></td>'
+      +'<td>'+esc(q.seller_name)+'</td><td>'+esc(q.buyer_name)+'</td>'
+      +'<td>'+esc(q.valid_until)+'</td><td class="inv-number">'+chf(q.total)+'</td>'
+      +'<td>'+esc(q.status==='converted'?'In Rechnung umgewandelt':'Offen')+(q.status==='converted'&&q.sale_id?'<div class="inv-sub">'+esc(state.sales.find(x=>x.id===q.sale_id)?.invoice_no||'')+'</div>':'')+'</td>'
+      +'<td class="inv-quote-actions"><button type="button" class="btn small" data-quote-pdf="'+esc(q.id)+'">PDF-Angebot</button>'
+      +(q.status==='open'?'<button type="button" class="btn small" data-quote-edit="'+esc(q.id)+'">Bearbeiten</button>'
+       +'<button type="button" class="btn small primary" data-quote-convert="'+esc(q.id)+'">In Rechnung umwandeln</button>':'')
+      +'</td></tr>'
+    ).join(''):'<tr><td colspan="7">Noch keine Angebote vorhanden.</td></tr>';
+  }
   function renderSales(){
     byId('invSalesBody').innerHTML=state.sales.length?state.sales.map(s=>
       '<tr><td><strong>'+esc(s.invoice_no)+'</strong><div class="inv-sub">'+esc(s.invoice_date)+'</div></td>'
