@@ -495,8 +495,8 @@
     const loc=norm(item.storage_location);
     const aliases={
       'inforama':'Inforama Ins','ins':'Inforama Ins','inforama ins':'Inforama Ins',
-      'täuffelen':'KP Täuffelen','kp täuffelen':'KP Täuffelen','kp eingangsbereich':'KP Täuffelen',
-      'mörigen':'ZSA Mörigen','zsa mörigen':'ZSA Mörigen',
+      'tauffelen':'KP Täuffelen','kp tauffelen':'KP Täuffelen','kp eingangsbereich':'KP Täuffelen',
+      'morigen':'ZSA Mörigen','zsa morigen':'ZSA Mörigen',
       'erlach':'ZSA Erlach','zsa erlach':'ZSA Erlach'
     };
     let target=aliases[loc]||null;
