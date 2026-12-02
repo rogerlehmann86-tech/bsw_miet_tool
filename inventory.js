@@ -86,9 +86,9 @@
   }
   function renderStorageOptions(){
     const menu=byId('invStorageOptions'),input=byId('invStorageFilter');
-    const term=norm(input.value).replace(/[\\s-]+/g,'');
+    const term=norm(input.value).replace(/[\s-]+/g,'');
     const matching=storageChoices.map((name,index)=>({name,index})).filter(item=>
-      norm(item.name).replace(/[\\s-]+/g,'').includes(term));
+      norm(item.name).replace(/[\s-]+/g,'').includes(term));
     // Keine riesige browserseitige Liste: weitere Treffer lassen sich durch Tippen eingrenzen.
     const visible=matching.slice(0,120);
     const clearOption=!term?'<button type="button" role="option" id="invStorageOptionAll" class="inv-storage-option" data-storage-index="-1">Alle Lagerorte</button>':'';
@@ -113,7 +113,9 @@
     if(index!==-1&&!storageChoices[index])return;
     input.value=index===-1?'':storageChoices[index];
     closeStorageOptions();
-    input.dispatchEvent(new Event('input',{bubbles:true}));
+    state.page=0;
+    renderItems();
+    setAdminView();
     input.focus({preventScroll:true});
   }
   function moveStorageOption(direction){
