@@ -293,7 +293,6 @@
     byId('invMoveQty').disabled=!single||empty;
     byId('invMoveQty').value=single&&!empty?selected[0].quantity:'';
     byId('invMoveQty').max=single&&!empty?selected[0].quantity:'';
-    byId('invMoveStorage').disabled=true;byId('invMoveShelf').disabled=true;
     openDialog('invMoveDialog');
   }
   async function saveMove(e){
@@ -303,11 +302,10 @@
     const lines=selected.map(x=>({id:x.id,quantity:selected.length===1&&Number(x.quantity)>0?num(byId('invMoveQty').value):Number(x.quantity)}));
     if(lines.some((line,i)=>line.quantity===null||line.quantity<0||line.quantity>Number(selected[i].quantity)||(line.quantity===0&&Number(selected[i].quantity)!==0)))
       throw new Error('Bitte eine gültige Menge angeben. Bestand 0 darf nur als vollständige Eigentümer-/Standortzuordnung übertragen werden.');
-    const storageChange=byId('invMoveStorageCheck').checked;
     const payload={
       p_lines:lines,p_new_owner:byId('invMoveOwner').value||null,p_new_site:byId('invMoveSite').value||null,
-      p_storage_location:storageChange?byId('invMoveStorage').value:null,
-      p_shelf:storageChange?byId('invMoveShelf').value:null,
+      p_storage_location:byId('invMoveStorage').value.trim()||null,
+      p_shelf:byId('invMoveShelf').value.trim()||null,
       p_note:byId('invMoveNote').value.trim()||null
     };
     byId('invMoveSave').disabled=true;
@@ -786,9 +784,6 @@
       if(id){try{invoicePdf(id);}catch(err){notifyError(err);}}
     });
     byId('invMoveForm').addEventListener('submit',e=>saveMove(e).catch(notifyError));
-    byId('invMoveStorageCheck').addEventListener('change',e=>{
-      byId('invMoveStorage').disabled=!e.target.checked;byId('invMoveShelf').disabled=!e.target.checked;
-    });
     byId('invAddOwner').addEventListener('click',()=>addGroup('owner').catch(notifyError));
     byId('invAddSite').addEventListener('click',()=>addGroup('site').catch(notifyError));
     byId('invImportBtn').addEventListener('click',()=>{
