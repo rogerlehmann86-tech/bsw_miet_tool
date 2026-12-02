@@ -592,6 +592,8 @@
     pdf.setFont('helvetica','normal');pdf.setFontSize(10);pdf.setTextColor(55,67,75);
     pdf.text('Nr. '+sale.invoice_no,14,26);
     pdf.text('Datum '+fmtDate(sale.invoice_date),14,32);
+    const sourceQuote=state.quotes.find(q=>q.sale_id===id);
+    if(sourceQuote)pdf.text('Bezug: Angebot '+sourceQuote.quote_no,14,38);
     pdf.setFont('helvetica','bold');pdf.text('Verkäufer',14,47);
     pdf.text('Rechnung an',111,47);
     pdf.setFont('helvetica','normal');pdf.setFontSize(9);
