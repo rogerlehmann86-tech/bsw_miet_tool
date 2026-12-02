@@ -76,7 +76,9 @@
       if(owner&&x.owner_id!==owner)return false;
       if(site==='__unassigned__'&&x.site_id!==null)return false;
       if(site&&site!=='__unassigned__'&&x.site_id!==site)return false;
-      if(storage&&!norm([x.storage_location,x.shelf].filter(Boolean).join(' ')).includes(storage))return false;
+      const locationText=norm([x.storage_location,x.shelf].filter(Boolean).join(' '));
+      if(storage&&!locationText.includes(storage)&&
+         !locationText.replace(/[\s-]+/g,'').includes(storage.replace(/[\s-]+/g,'')))return false;
       if(category&&(x.category||'Ohne Kategorie')!==category)return false;
       if(special==='in_stock'&&!(Number(x.quantity)>0))return false;
       if(special==='unit_value_zero'&&!(Number(x.quantity)>0&&Number(x.unit_value)===0))return false;
