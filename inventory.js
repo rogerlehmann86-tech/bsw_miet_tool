@@ -16,6 +16,8 @@
   };
   const state={user:null,owners:[],sites:[],items:[],events:[],products:[],sales:[],saleLines:[],quotes:[],quoteLines:[],saleDraft:[],page:0,perPage:75,selected:new Set(),plan:null,busy:false};
   const isAdmin=()=>state.user?.role==='admin';
+  let storageChoices=[];
+  let storageActiveIndex=-1;
   const ownerName=id=>state.owners.find(x=>x.id===id)?.name||'–';
   const siteName=id=>id&&id!=='__unassigned__'?state.sites.find(x=>x.id===id)?.name||'Unbekannter Standort':'Standort ungeklärt';
   const productName=id=>state.products.find(x=>x.id===id)?.name||'';
@@ -67,10 +69,99 @@
     putOptions('invMoveSite',activeSites,'Unverändert');
     putOptions('invEditSite',activeSites,null);
     const locations=[...new Set(state.items.flatMap(x=>[x.storage_location,x.shelf]).filter(Boolean))].sort(sortName);
-    byId('invStorageSuggestions').innerHTML=locations.map(v=>'<option value="'+esc(v)+'"></option>').join('');
+    storageChoices=locations;
+    if(!byId('invStorageOptions').classList.contains('hidden'))renderStorageOptions();
     const cats=[...new Set(state.items.map(x=>x.category||'Ohne Kategorie'))].sort(sortName).map(x=>({id:x,name:x}));
     putOptions('invCategoryFilter',cats,'Alle');
     putOptions('invEditRental',state.products,'Kein Mietobjekt');
+  }
+
+  function closeStorageOptions(){
+    const menu=byId('invStorageOptions'),input=byId('invStorageFilter');
+    menu.classList.add('hidden');
+    input.setAttribute('aria-expanded','false');
+    input.removeAttribute('aria-activedescendant');
+    byId('invStorageToggle').setAttribute('aria-expanded','false');
+    storageActiveIndex=-1;
+  }
+  function renderStorageOptions(){
+    const menu=byId('invStorageOptions'),input=byId('invStorageFilter');
+    const term=norm(input.value).replace(/[\\s-]+/g,'');
+    const matching=storageChoices.map((name,index)=>({name,index})).filter(item=>
+      norm(item.name).replace(/[\\s-]+/g,'').includes(term));
+    // Keine riesige browserseitige Liste: weitere Treffer lassen sich durch Tippen eingrenzen.
+    const visible=matching.slice(0,120);
+    const clearOption=!term?'<button type="button" role="option" id="invStorageOptionAll" class="inv-storage-option" data-storage-index="-1">Alle Lagerorte</button>':'';
+    const buttons=visible.map(({name,index})=>
+      '<button type="button" role="option" id="invStorageOption'+index+'" class="inv-storage-option" data-storage-index="'+index+'">'+esc(name)+'</button>').join('');
+    const hint=matching.length>visible.length
+      ?'<p class="inv-storage-hint">Weitere Lagerorte vorhanden – Suchbegriff eingeben, um einzugrenzen.</p>'
+      :'';
+    menu.innerHTML=clearOption+buttons+(matching.length?hint:'<p class="inv-storage-hint">Kein passender Lagerort. Du kannst frei weitersuchen.</p>');
+    storageActiveIndex=-1;
+    input.removeAttribute('aria-activedescendant');
+  }
+  function openStorageOptions(){
+    const menu=byId('invStorageOptions');
+    renderStorageOptions();
+    menu.classList.remove('hidden');
+    byId('invStorageFilter').setAttribute('aria-expanded','true');
+    byId('invStorageToggle').setAttribute('aria-expanded','true');
+  }
+  function chooseStorageOption(index){
+    const input=byId('invStorageFilter');
+    if(index!==-1&&!storageChoices[index])return;
+    input.value=index===-1?'':storageChoices[index];
+    closeStorageOptions();
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.focus({preventScroll:true});
+  }
+  function moveStorageOption(direction){
+    const menu=byId('invStorageOptions');
+    if(menu.classList.contains('hidden'))openStorageOptions();
+    const options=[...menu.querySelectorAll('[data-storage-index]')];
+    if(!options.length)return;
+    storageActiveIndex=Math.max(0,Math.min(options.length-1,storageActiveIndex+direction));
+    options.forEach((x,i)=>{
+      x.classList.toggle('active',i===storageActiveIndex);
+      x.setAttribute('aria-selected',i===storageActiveIndex?'true':'false');
+    });
+    const active=options[storageActiveIndex];
+    byId('invStorageFilter').setAttribute('aria-activedescendant',active.id);
+    active.scrollIntoView({block:'nearest'});
+  }
+  function setupStorageDropdown(){
+    const input=byId('invStorageFilter'),toggle=byId('invStorageToggle'),menu=byId('invStorageOptions');
+    input.addEventListener('focus',openStorageOptions);
+    input.addEventListener('input',()=>{
+      if(menu.classList.contains('hidden'))openStorageOptions();else renderStorageOptions();
+    });
+    input.addEventListener('keydown',event=>{
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        event.preventDefault();
+        moveStorageOption(event.key==='ArrowDown'?1:-1);
+      }else if(event.key==='Enter'&&!menu.classList.contains('hidden')){
+        const selected=menu.querySelectorAll('[data-storage-index]')[storageActiveIndex];
+        if(selected){event.preventDefault();chooseStorageOption(Number(selected.dataset.storageIndex));}
+        else closeStorageOptions();
+      }else if(event.key==='Escape'||event.key==='Tab'){
+        closeStorageOptions();
+      }
+    });
+    toggle.addEventListener('click',()=>{
+      if(!menu.classList.contains('hidden'))closeStorageOptions();
+      else{input.focus({preventScroll:true});openStorageOptions();}
+    });
+    menu.addEventListener('pointerdown',event=>{
+      if(event.target.closest('[data-storage-index]'))event.preventDefault();
+    });
+    menu.addEventListener('click',event=>{
+      const option=event.target.closest('[data-storage-index]');
+      if(option)chooseStorageOption(Number(option.dataset.storageIndex));
+    });
+    document.addEventListener('pointerdown',event=>{
+      if(!event.target.closest('.inv-storage-combobox'))closeStorageOptions();
+    });
   }
   function filteredItems(){
     const search=norm(byId('invSearch').value),owner=byId('invOwnerFilter').value,site=byId('invSiteFilter').value,
@@ -1079,6 +1170,7 @@
   function handlers(){
     document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>closeDialog(b.dataset.close)));
     document.querySelectorAll('.inv-tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+    setupStorageDropdown();
     ['invSearch','invStorageFilter','invOwnerFilter','invSiteFilter','invCategoryFilter','invSpecialFilter'].forEach(id=>
       byId(id).addEventListener(['invSearch','invStorageFilter'].includes(id)?'input':'change',()=>{state.page=0;renderItems();setAdminView();}));
     byId('invPrev').addEventListener('click',()=>{state.page--;renderItems();setAdminView();});
