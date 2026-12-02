@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=3">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="stylesheet" href="styles.css?v=1.1">
-<link rel="stylesheet" href="inventory.css?v=1">
+<link rel="stylesheet" href="inventory.css?v=2">
 </head><body>
 <header class="topbar"><div class="wrap brand-row">
   <div class="brand"><img class="official-logo" src="assets/logo.jpg" alt="Logo"><div class="brand-title">Gemeindeverband öffentliche Sicherheit<small>Bielersee Süd-West · Inventarverwaltung</small></div></div>
@@ -32,7 +32,7 @@
       <div class="field"><label for="invOwnerFilter">Eigentümer</label><select id="invOwnerFilter"><option value="">Alle</option></select></div>
       <div class="field"><label for="invSiteFilter">Standort</label><select id="invSiteFilter"><option value="">Alle</option></select></div>
       <div class="field"><label for="invCategoryFilter">Kategorie</label><select id="invCategoryFilter"><option value="">Alle</option></select></div>
-      <div class="field"><label for="invSpecialFilter">Ansicht</label><select id="invSpecialFilter"><option value="">Alle Positionen</option><option value="in_stock">Nur mit Bestand</option><option value="rental">Mit Mietobjekt verknüpft</option><option value="unlinked">Noch nicht mit Mietobjekt verknüpft</option><option value="review">Wert prüfen</option></select></div>
+      <div class="field"><label for="invSpecialFilter">Ansicht</label><select id="invSpecialFilter"><option value="">Alle Positionen</option><option value="in_stock">Nur mit Bestand</option><option value="unit_value_zero">Mit Bestand, ohne Stückpreis</option><option value="rental">Mit Mietobjekt verknüpft</option><option value="unlinked">Noch nicht mit Mietobjekt verknüpft</option><option value="review">Wert prüfen</option></select></div>
     </div>
     <div class="inv-export"><label for="invPdfMode"><strong>PDF-Auswertung:</strong></label><select id="invPdfMode"><option value="current">Aktuell gefilterte Materialliste</option><option value="all">Gesamtinventar</option><option value="owners">Zusammenfassung je Eigentümer</option><option value="sites">Zusammenfassung je Standort</option><option value="categories">Zusammenfassung je Kategorie</option><option value="owner-details">Alle Eigentümer mit Materialdetails</option><option value="site-details">Alle Standorte mit Materialdetails</option><option value="rental">Mit Mietobjekten verknüpfte Positionen</option><option value="review">Zu prüfende Werte</option><option value="events">Bewegungsjournal</option></select><button class="btn primary" id="invExportPdf">PDF herunterladen</button><button class="btn" id="invExportCsv">Liste als CSV</button></div>
     <div class="inv-table-scroll"><table class="inv-table"><thead><tr><th class="inv-admin"><input type="checkbox" id="invSelectAll" title="Alle sichtbaren Positionen auswählen"></th><th>Material / Detail</th><th>Standort / Lagerort</th><th>Eigentümer</th><th class="inv-number">Menge</th><th class="inv-number">Stückwert</th><th class="inv-number">Gesamtwert</th><th>Zuordnung</th><th class="inv-admin"></th></tr></thead><tbody id="invItemsBody"></tbody></table></div>
@@ -58,6 +58,14 @@
 <div class="field full"><label>Bemerkung</label><textarea id="invEditNote" rows="2"></textarea></div></div>
 <p id="invItemEditHint" class="notice small hidden">Bei bestehenden Positionen werden Mengen und Eigentümer/Standort ausschliesslich über «Bestand korrigieren» beziehungsweise «Übertragen» geändert, damit das Journal vollständig bleibt.</p>
 <div class="button-row"><button class="btn primary" type="submit">Speichern</button><button class="btn inv-admin hidden" id="invAdjustBtn" type="button">Bestand korrigieren</button></div></form></div></dialog>
+<dialog id="invDeleteDialog"><div class="dialog-inner"><button type="button" class="dialog-close" data-close="invDeleteDialog">×</button><h2>Inventarartikel löschen</h2>
+<p id="invDeleteSummary" class="small"></p>
+<p class="notice small">Der Artikel wird endgültig aus der Inventarliste entfernt. Frühere und neue Journaleinträge bleiben für die Nachvollziehbarkeit erhalten. Ein verknüpftes Mietobjekt wird nicht gelöscht.</p>
+<form id="invDeleteForm"><input type="hidden" id="invDeleteId">
+<div class="field"><label for="invDeleteReason">Löschgrund *</label><textarea id="invDeleteReason" rows="2" required minlength="3" placeholder="z. B. Doppelte Erfassung"></textarea></div>
+<p id="invDeleteError" class="notice error hidden" role="alert"></p>
+<div class="button-row"><button type="button" class="btn" data-close="invDeleteDialog">Abbrechen</button><button type="submit" class="btn inv-danger" id="invDeleteSave">Artikel endgültig löschen</button></div>
+</form></div></dialog>
 <dialog id="invMoveDialog"><div class="dialog-inner"><button type="button" class="dialog-close" data-close="invMoveDialog">×</button><h2>Material übertragen / Standort wechseln</h2><p id="invMoveSelected" class="small muted"></p><form id="invMoveForm">
 <div class="form-grid"><div class="field full hidden" id="invMoveQtyBox"><label>Zu übertragende Menge</label><input type="number" min="0.001" step="0.001" id="invMoveQty"></div>
 <div class="field"><label>Neuer Eigentümer</label><select id="invMoveOwner"><option value="">Unverändert</option></select></div>
@@ -76,5 +84,5 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
-<script src="inventory.js?v=3"></script>
+<script src="inventory.js?v=4"></script>
 </body></html>
