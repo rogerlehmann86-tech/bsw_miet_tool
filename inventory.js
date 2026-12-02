@@ -271,6 +271,127 @@
        +list.map(g=>'<tr><td><strong>'+esc(g.name)+'</strong></td><td class="inv-number">'+qtyFmt(g.lines.length)+'</td><td class="inv-number">'+qtyFmt(g.qty)+'</td><td class="inv-number"><strong>'+chf(g.total)+'</strong></td><td><button type="button" class="btn small" data-group="'+esc(kind)+'" data-id="'+esc(kind==='site'&&g.id===null?'__unassigned__':g.id)+'">PDF Materialliste</button> <button type="button" class="btn small" data-filtergroup="'+esc(kind)+'" data-id="'+esc(kind==='site'&&g.id===null?'__unassigned__':g.id)+'">Liste anzeigen</button></td></tr>').join('')
        +'</tbody></table></div>';
   }
+
+  function renderLocationTerms(){
+    const groups=[['storage','invStorageTermsList','invStorageTermCount','storage_location'],
+      ['shelf','invShelfTermsList','invShelfTermCount','shelf'],
+      ['module','invModuleTermsList','invModuleTermCount','module']];
+    for(const [kind,listId,countId,field] of groups){
+      const terms=state.locationTerms[kind]||[];
+      byId(countId).textContent='('+terms.length+')';
+      const body=terms.map(t=>{
+        const used=state.items.filter(x=>x[field]===t.name).length;
+        const actions='<button type="button" class="btn small" data-term-view="'+esc(kind)+'" data-term-name="'+esc(t.name)+'">Artikel anzeigen</button>'
+          +(isAdmin()?'<button type="button" class="btn small" data-term-action="rename" data-term-kind="'+kind+'" data-term-id="'+esc(t.id)+'">Umbenennen</button>'
+          +'<button type="button" class="btn small" data-term-action="reclassify" data-term-kind="'+kind+'" data-term-id="'+esc(t.id)+'">Art ändern</button>'
+          +'<button type="button" class="btn small inv-danger" data-term-action="delete" data-term-kind="'+kind+'" data-term-id="'+esc(t.id)+'" '+(used?'disabled title="Noch in Benutzung"':'')+'>Löschen</button>':'');
+        return '<tr><td><strong>'+esc(t.name)+'</strong></td><td class="inv-number">'+qtyFmt(used)+'</td><td><div class="inv-term-actions">'+actions+'</div></td></tr>';
+      }).join('');
+      byId(listId).innerHTML='<div class="inv-table-scroll inv-term-table-wrap"><table class="inv-table inv-term-table">'
+        +'<thead><tr><th>Bezeichnung</th><th class="inv-number">Artikel</th><th>Verwaltung</th></tr></thead><tbody>'
+        +(body||'<tr><td colspan="3">Noch keine Einträge.</td></tr>')+'</tbody></table></div>';
+    }
+  }
+  function filterByTerm(kind,name){
+    if(!termKinds[kind])return;
+    for(const id of ['invSearch','invStorageFilter','invOwnerFilter','invSiteFilter','invShelfFilter',
+        'invModuleFilter','invCategoryFilter','invSpecialFilter'])byId(id).value='';
+    if(kind==='storage')byId('invStorageFilter').value=name;
+    if(kind==='shelf')byId('invShelfFilter').value=name;
+    if(kind==='module')byId('invModuleFilter').value=name;
+    closeStorageOptions();
+    state.page=0;
+    setTab('items');renderItems();setAdminView();
+  }
+  function prepareLocationTerm(action,kind,id=null){
+    if(!isAdmin()||!termKinds[kind])return;
+    if(!['create','rename','reclassify','delete'].includes(action))return;
+    const term=state.locationTerms[kind].find(x=>x.id===id);
+    if(action!=='create'&&!term)return message('Lagerstruktur-Eintrag nicht mehr vorhanden. Bitte neu laden.','error');
+    const names={create:'erfassen',rename:'umbenennen',reclassify:'neu zuordnen',delete:'löschen'};
+    const usage=term?state.items.filter(i=>i[{storage:'storage_location',shelf:'shelf',module:'module'}[kind]]===term.name).length:0;
+    byId('invTermForm').reset();
+    byId('invTermAction').value=action;byId('invTermKind').value=kind;byId('invTermId').value=term?.id||'';
+    byId('invTermTitle').textContent=termKinds[kind]+' '+names[action];
+    const nameBox=byId('invTermName');
+    nameBox.value=term?.name||'';
+    nameBox.readOnly=action==='delete';
+    const move=action==='reclassify';
+    byId('invTermTargetBox').classList.toggle('hidden',!move);
+    byId('invTermTargetKind').required=move;
+    byId('invTermTargetKind').innerHTML='<option value="">Bitte auswählen</option>'
+      +Object.entries(termKinds).filter(([key])=>key!==kind)
+        .map(([key,label])=>'<option value="'+key+'">'+esc(label)+'</option>').join('');
+    const destructive=move||action==='delete';
+    byId('invTermConfirmBox').classList.toggle('hidden',!destructive);
+    byId('invTermConfirm').required=destructive;
+    byId('invTermConfirmText').textContent=move
+      ?'Alle zugeordneten Artikel in das neue Feld verschieben. Andere bestehende Angaben dürfen nicht überschrieben werden.'
+      :'Ich bestätige das Löschen dieses derzeit unbenutzten Eintrags.';
+    let info='Neue Bezeichnung wird in der '+termKinds[kind]+'-Liste erfasst.';
+    if(action==='rename')info=usage+' zugeordnete Artikel werden automatisch auf die neue Bezeichnung umgestellt. Bestände, Werte und Eigentümer bleiben gleich.';
+    if(move)info=usage+' zugeordnete Artikel wechseln von «'+termKinds[kind]+'» in die gewählte Art. Bereits belegte Zielfelder werden nicht überschrieben; bei Konflikten wird der Vorgang vollständig abgebrochen.';
+    if(action==='delete')info=usage?'Noch in '+usage+' Artikelpositionen verwendet – Löschen nicht möglich.':'Der Eintrag ist unbenutzt und kann gelöscht werden. Materialpositionen werden nicht entfernt.';
+    byId('invTermInfo').textContent=info;
+    byId('invTermError').classList.add('hidden');
+    const save=byId('invTermSave');save.disabled=(action==='delete'&&usage>0);
+    save.textContent=action==='create'?'Hinzufügen':action==='rename'?'Umbenennen':move?'Art ändern':'Löschen';
+    openDialog('invTermDialog');
+  }
+  async function saveLocationTerm(e){
+    e.preventDefault();if(!isAdmin())return;
+    const action=byId('invTermAction').value,kind=byId('invTermKind').value;
+    const id=byId('invTermId').value||null;
+    const errorBox=byId('invTermError'),button=byId('invTermSave');
+    errorBox.classList.add('hidden');button.disabled=true;
+    let completed=null;
+    try{
+      const payload={p_action:action,p_kind:kind,p_id:id,
+        p_name:action==='delete'?null:byId('invTermName').value.trim(),
+        p_target_kind:action==='reclassify'?byId('invTermTargetKind').value:null};
+      const {data,error}=await db.rpc('inventory_manage_location_term',payload);
+      if(error)throw error;
+      completed=data;
+      closeDialog('invTermDialog');
+      await refresh();setTab('locations');
+      message('Lagerstruktur aktualisiert: '+(data.name||data.old_name||'Eintrag')+
+        (data.affected?' · '+data.affected+' Artikelposition(en) angepasst.':''),'success');
+    }catch(err){
+      if(completed)message('Änderung ist gespeichert, aber die Aktualisierung fehlgeschlagen: '+(err?.message||err)+'. Bitte die Seite neu laden.','error');
+      else{errorBox.textContent=err?.message||String(err);errorBox.classList.remove('hidden');}
+    }finally{button.disabled=false;}
+  }
+  function prepareModuleAssignment(){
+    if(!isAdmin())return;
+    const items=state.items.filter(x=>state.selected.has(x.id));
+    if(!items.length)return message('Bitte zuerst die Materialpositionen für die Modulzuordnung markieren.','error');
+    if(items.length>2000)return message('Maximal 2’000 Positionen pro Modulzuordnung.','error');
+    byId('invModuleAssignForm').reset();
+    byId('invModuleAssignSummary').textContent=items.length+
+      ' Materialposition(en) ausgewählt – Bestände bleiben unverändert.';
+    byId('invModuleAssignError').classList.add('hidden');
+    byId('invModuleAssignSave').disabled=false;
+    if(items.length===1)byId('invModuleAssignSelect').value=items[0].module||'';
+    openDialog('invModuleAssignDialog');
+  }
+  async function assignModuleBatch(e){
+    e.preventDefault();if(!isAdmin())return;
+    const ids=state.items.filter(x=>state.selected.has(x.id)).map(x=>x.id);
+    const box=byId('invModuleAssignError'),button=byId('invModuleAssignSave');
+    box.classList.add('hidden');button.disabled=true;let completed=null;
+    try{
+      const {data,error}=await db.rpc('inventory_assign_module_batch',{
+        p_item_ids:ids,p_module:byId('invModuleAssignSelect').value||null
+      });
+      if(error)throw error;
+      completed=data;closeDialog('invModuleAssignDialog');state.selected.clear();
+      await refresh();setTab('items');
+      message(data.count+' Artikelposition(en) einem Modul zugewiesen. Änderung im Journal protokolliert.','success');
+    }catch(err){
+      if(completed)message('Modulzuordnung gespeichert, aber die Anzeige konnte nicht aktualisiert werden: '+(err?.message||err),'error');
+      else{box.textContent=err?.message||String(err);box.classList.remove('hidden');}
+    }finally{button.disabled=false;}
+  }
   function eventType(type){return ({ownership:'Eigentumsübertragung',relocation:'Standortwechsel',ownership_and_relocation:'Eigentum + Standort',adjustment:'Bestandskorrektur',deletion:'Artikel gelöscht',sale:'Verkauf / Ausbuchung',sale_cancellation:'Rechnungsstorno / Bestand zurückgebucht',module_assignment:'Modulzuordnung geändert'})[type]||type;}
   function renderEvents(){
     byId('invEventsBody').innerHTML=state.events.slice(0,2000).map(e=>{
