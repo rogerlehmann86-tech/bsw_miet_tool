@@ -492,7 +492,7 @@
       body:rows,theme:'striped',margin:{left:14,right:14,bottom:26},
       styles:{font:'helvetica',fontSize:8,cellPadding:2,overflow:'linebreak'},
       headStyles:{fillColor:[25,112,145],textColor:255},
-      columnStyles:{0:{cellWidth:12},1:{cellWidth:95},2:{cellWidth:25,halign:'right'},3:{cellWidth:30,halign:'right'},4:{cellWidth:30,halign:'right'}},
+      columnStyles:{0:{cellWidth:10},1:{cellWidth:85},2:{cellWidth:22,halign:'right'},3:{cellWidth:32,halign:'right'},4:{cellWidth:33,halign:'right'}},
       didDrawPage(data){pdf.setFontSize(8);pdf.setTextColor(110);pdf.text(sale.invoice_no+'  |  Seite '+data.pageNumber,196,286,{align:'right'});}
     });
     let y=pdf.lastAutoTable.finalY+10;
