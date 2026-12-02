@@ -92,3 +92,40 @@
 #invDocumentActionForm .field{margin:12px 0}
 #invDocumentActionForm .button-row{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 @media(max-width:700px){.inv-archived-switch{margin-top:8px}.inv-quote-actions{min-width:225px}}
+
+
+/* Lagerort-/Regalfilter: einheitliches, durchsuchbares Dropdown statt nativer Datalist */
+.inv-storage-field{min-width:0}
+.inv-storage-combobox{position:relative;min-width:0}
+.inv-filters .inv-storage-combobox>input{
+  box-sizing:border-box;width:100%;padding-right:41px;background:#fff;
+  border:1px solid #cbd7db;border-radius:7px;color:var(--ink);
+}
+.inv-storage-combobox>input::-webkit-search-cancel-button{cursor:pointer}
+.inv-storage-toggle{
+  display:flex;align-items:center;justify-content:center;position:absolute;
+  right:2px;top:2px;bottom:2px;width:35px;padding:0;
+  border:0;border-radius:0 6px 6px 0;background:transparent;
+  color:var(--ink);cursor:pointer;
+}
+.inv-storage-toggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.inv-storage-combobox:focus-within>input{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(31,134,168,.12)}
+.inv-storage-toggle:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+.inv-storage-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.inv-storage-options{
+  position:absolute;top:calc(100% + 5px);left:0;z-index:80;
+  box-sizing:border-box;width:max(100%,285px);max-width:min(340px,calc(100vw - 28px));
+  max-height:260px;overflow:auto;overscroll-behavior:contain;
+  padding:5px;background:#fff;border:1px solid #cbd7db;
+  border-radius:8px;box-shadow:0 12px 28px rgba(20,46,58,.16);
+}
+.inv-storage-option{
+  display:block;width:100%;padding:10px 11px;text-align:left;
+  border:0;border-radius:5px;background:#fff;color:var(--ink);
+  font:inherit;font-size:13px;line-height:1.35;cursor:pointer;
+  white-space:normal;overflow-wrap:anywhere;
+}
+.inv-storage-option:hover,.inv-storage-option.active{background:#edf6f9;color:#185f7a}
+.inv-storage-option[aria-selected="true"]{font-weight:700}
+.inv-storage-hint{margin:4px 6px;padding:8px 5px;color:var(--muted);font-size:12px;line-height:1.45}
+@media(max-width:700px){.inv-storage-options{width:100%;max-width:100%;max-height:min(260px,42vh)}}
