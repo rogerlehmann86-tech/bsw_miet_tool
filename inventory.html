@@ -75,10 +75,9 @@
 <div class="form-grid"><div class="field full hidden" id="invMoveQtyBox"><label>Zu übertragende Menge</label><input type="number" min="0.001" step="0.001" id="invMoveQty"></div>
 <div class="field"><label>Neuer Eigentümer</label><select id="invMoveOwner"><option value="">Unverändert</option></select></div>
 <div class="field"><label>Neuer Standort</label><select id="invMoveSite"><option value="">Unverändert</option></select></div>
-<label class="checkline full"><input type="checkbox" id="invMoveStorageCheck"> Lagerort und Regal neu festlegen</label>
-<div class="field"><label>Lagerort (optional)</label><input id="invMoveStorage" disabled placeholder="Leer = Lagerort entfernen"></div><div class="field"><label>Regal / Modul (optional)</label><input id="invMoveShelf" disabled placeholder="Leer = Regal entfernen"></div>
+<div class="field"><label for="invMoveStorage">Neuer Lagerort (optional)</label><input id="invMoveStorage" placeholder="Leer = bisherigen Lagerort beibehalten"></div><div class="field"><label for="invMoveShelf">Neues Regal / Modul (optional)</label><input id="invMoveShelf" placeholder="Leer = bisheriges Regal beibehalten"></div>
 <div class="field full"><label>Grund / Bemerkung</label><textarea id="invMoveNote" rows="2" placeholder="z. B. Eigentumsübertragung gemäss Gemeindebeschluss"></textarea></div></div>
-<p class="notice small">Auch Positionen mit Bestand 0 können einem neuen Eigentümer oder Standort zugeordnet werden. Dabei bleibt der Bestand 0; die Zuordnung wird im Journal protokolliert. Bei Teilmengen bleibt die Restmenge am bisherigen Standort und beim bisherigen Eigentümer. Mehrere ausgewählte Positionen werden gemeinsam übertragen. Bei einem Standortwechsel werden die bisherigen Lagerort- und Regalbezeichnungen gelöscht, sofern du keine neuen angibst.</p><button class="btn primary" type="submit" id="invMoveSave">Übertragung bestätigen</button></form></div></dialog>
+<p class="notice small">Auch Positionen mit Bestand 0 können einem neuen Eigentümer oder Standort zugeordnet werden. Dabei bleibt der Bestand 0; die Zuordnung wird im Journal protokolliert. Bei Teilmengen bleibt die Restmenge am bisherigen Standort und beim bisherigen Eigentümer. Mehrere ausgewählte Positionen werden gemeinsam übertragen. Auch bei einem Standortwechsel bleiben Lagerort und Regal unverändert, sofern du nicht ausdrücklich neue Angaben in die entsprechenden Felder schreibst.</p><button class="btn primary" type="submit" id="invMoveSave">Übertragung bestätigen</button></form></div></dialog>
 <dialog id="invSaleDialog" class="inv-sale-dialog"><div class="dialog-inner">
 <button type="button" class="dialog-close" data-close="invSaleDialog">×</button>
 <h2>Material verkaufen und Rechnung erstellen</h2>
@@ -119,5 +118,5 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
-<script src="inventory.js?v=6"></script>
+<script src="inventory.js?v=7"></script>
 </body></html>
