@@ -23,7 +23,7 @@
   <div class="inv-tabs" role="tablist" aria-label="Inventarbereiche">
     <button class="inv-tab active" data-tab="items">Materialliste</button>
     <button class="inv-tab" data-tab="owners">Eigentümer</button>
-    <button class="inv-tab" data-tab="sites">Standorte</button><button class="inv-tab" data-tab="sales">Verkäufe / Rechnungen</button>
+    <button class="inv-tab" data-tab="sites">Standorte</button><button class="inv-tab inv-admin" data-tab="sales">Verkäufe / Rechnungen</button>
     <button class="inv-tab" data-tab="events">Bewegungsjournal</button>
   </div>
   <div id="invItemsTab" class="inv-tab-content">
@@ -88,7 +88,7 @@
 <div class="form-grid">
 <div class="field"><label for="invSaleSeller">Verkäufer / bisheriger Eigentümer</label><input id="invSaleSeller" readonly></div>
 <div class="field"><label for="invSaleInvoiceDate">Rechnungsdatum *</label><input type="date" id="invSaleInvoiceDate" required></div>
-<div class="field full"><label for="invSaleSellerAddress">Rechnungsanschrift Verkäufer *</label><textarea id="invSaleSellerAddress" required minlength="5" rows="2" placeholder="Name / Strasse / PLZ und Ort"></textarea></div>
+<div class="field full"><label for="invSaleSellerAddress">Rechnungsanschrift Verkäufer *</label><textarea id="invSaleSellerAddress" required minlength="5" rows="2" placeholder="Name / Strasse / PLZ und Ort"></textarea><small class="muted">Bei MWST-Ausweis zusätzlich die UID/MWST-Nummer des Verkäufers angeben.</small></div>
 <div class="field"><label for="invSaleBuyerOwner">Käufer aus erfassten Eigentümern (optional)</label><select id="invSaleBuyerOwner"><option value="">Anderer / neuer Käufer</option></select></div>
 <div class="field"><label for="invSaleBuyerName">Rechnungsempfänger / Käufer *</label><input id="invSaleBuyerName" required maxlength="240"></div>
 <div class="field full"><label for="invSaleBuyerAddress">Rechnungsanschrift Käufer *</label><textarea id="invSaleBuyerAddress" required minlength="5" rows="2" placeholder="Strasse / PLZ und Ort"></textarea></div>
