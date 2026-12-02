@@ -476,7 +476,9 @@
     e.preventDefault();if(!isAdmin())return;
     const box=byId('invSaleError');box.classList.add('hidden');
     const fail=msg=>{box.textContent=msg;box.classList.remove('hidden');};
-    if(!window.jspdf?.jsPDF||typeof window.jspdf.jsPDF.prototype.autoTable!=='function')return fail('PDF-Bibliothek nicht geladen. Bitte die Seite neu laden.');
+    // Das Speichern ist unabhängig von der PDF-Ausgabe. Die PDF-Funktion wird
+    // nach erfolgreicher Buchung auf der tatsächlichen jsPDF-Instanz geprüft.
+    // jsPDF-AutoTable erweitert das Dokument, nicht jsPDF.prototype.
     const items=state.saleDraft.map(x=>({...x}));
     if(!items.length)return fail('Keine Verkaufspositionen vorhanden.');
     if(items.some(x=>x.quantity===null||x.quantity<=0||x.quantity!==Math.round(x.quantity*1000)/1000||
