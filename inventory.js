@@ -182,7 +182,7 @@
     for(const [field,key] of Object.entries(f))byId(field).value=item?.[key]??(key==='unit'?'Stk.':key==='value_status'?'confirmed':'');
     if(!item){
       byId('invEditOwner').value=state.owners.find(x=>x.name==='ZSO BSW')?.id||state.owners[0]?.id||'';
-      byId('invEditSite').value=state.sites[0]?.id||'';
+      byId('invEditSite').value=state.sites.find(x=>x.active)?.id||'';
     }
     ['invEditQty','invEditOwner','invEditSite','invEditStorage','invEditShelf'].forEach(x=>byId(x).disabled=!!item);
     byId('invItemEditHint').classList.toggle('hidden',!item);
