@@ -448,6 +448,69 @@
     }catch(err){fail(err?.message||String(err));}
     finally{button.disabled=false;}
   }
+
+  function invoicePdf(id){
+    const sale=state.sales.find(x=>x.id===id);
+    if(!sale)throw new Error('Verkaufsrechnung nicht gefunden. Bitte Ansicht aktualisieren.');
+    const lines=state.saleLines.filter(x=>x.sale_id===id).sort((a,b)=>a.position-b.position);
+    if(!lines.length)throw new Error('Zu dieser Rechnung fehlen die Artikelpositionen.');
+    if(!window.jspdf?.jsPDF)throw new Error('PDF-Bibliothek fehlt.');
+    const pdf=new window.jspdf.jsPDF({format:'a4',unit:'mm'});
+    if(typeof pdf.autoTable!=='function')throw new Error('PDF-Tabellenbibliothek fehlt.');
+    const fmtDate=value=>{const parts=String(value||'').split('-');return parts.length===3?parts.reverse().join('.'):String(value||'');};
+    const due=new Date(sale.invoice_date+'T12:00:00');
+    due.setDate(due.getDate()+Number(sale.payment_days||0));
+    pdf.setTextColor(21,76,106);pdf.setFont('helvetica','bold');pdf.setFontSize(19);
+    pdf.text('RECHNUNG',14,18);
+    pdf.setFont('helvetica','normal');pdf.setFontSize(10);pdf.setTextColor(55,67,75);
+    pdf.text('Nr. '+sale.invoice_no,14,26);
+    pdf.text('Datum '+fmtDate(sale.invoice_date),14,32);
+    pdf.setFont('helvetica','bold');pdf.text('Verkäufer',14,47);
+    pdf.text('Rechnung an',111,47);
+    pdf.setFont('helvetica','normal');pdf.setFontSize(9);
+    pdf.text(pdf.splitTextToSize(sale.seller_name+'\n'+sale.seller_address,87),14,53);
+    pdf.text(pdf.splitTextToSize(sale.buyer_name+'\n'+sale.buyer_address,85),111,53);
+    if(sale.buyer_reference)pdf.text('Referenz: '+String(sale.buyer_reference).slice(0,85),14,84);
+    const rows=lines.map(l=>[
+      String(l.position),
+      l.item_name+(l.description?'\n'+l.description:'')+(l.article_note?'\nNotiz: '+l.article_note:''),
+      qtyFmt(l.quantity)+' '+l.unit,chf(l.sale_unit_price),chf(l.line_total)
+    ]);
+    if(Number(sale.discount_amount)>0)rows.push(['','Gesamtrabatt','','','– '+chf(sale.discount_amount)]);
+    pdf.autoTable({
+      startY:91,head:[['Pos.','Material / Bemerkungen','Menge','Einzelpreis','Betrag']],
+      body:rows,theme:'striped',margin:{left:14,right:14,bottom:26},
+      styles:{font:'helvetica',fontSize:8,cellPadding:2,overflow:'linebreak'},
+      headStyles:{fillColor:[25,112,145],textColor:255},
+      columnStyles:{0:{cellWidth:12},1:{cellWidth:95},2:{cellWidth:25,halign:'right'},3:{cellWidth:30,halign:'right'},4:{cellWidth:30,halign:'right'}},
+      didDrawPage(data){pdf.setFontSize(8);pdf.setTextColor(110);pdf.text(sale.invoice_no+'  |  Seite '+data.pageNumber,196,286,{align:'right'});}
+    });
+    let y=pdf.lastAutoTable.finalY+10;
+    const required=Number(sale.vat_rate)>0?62:55;
+    if(y+required>268){pdf.addPage();y=22;}
+    pdf.setFontSize(10);pdf.setTextColor(55);
+    pdf.text('Zwischensumme',125,y);pdf.text(chf(sale.subtotal),196,y,{align:'right'});y+=7;
+    pdf.text('Rabatt',125,y);pdf.text('– '+chf(sale.discount_amount),196,y,{align:'right'});y+=7;
+    if(Number(sale.vat_rate)>0){
+      pdf.text('MWST '+qtyFmt(sale.vat_rate)+' %',125,y);pdf.text(chf(sale.vat_amount),196,y,{align:'right'});y+=7;
+    }else{
+      pdf.setFontSize(8);pdf.text('Keine MWST ausgewiesen',125,y);pdf.setFontSize(10);y+=7;
+    }
+    pdf.setFont('helvetica','bold');pdf.text('TOTAL CHF',125,y);pdf.text(chf(sale.total),196,y,{align:'right'});y+=13;
+    pdf.setFont('helvetica','normal');pdf.setFontSize(9);
+    pdf.text('Zahlbar bis: '+due.toLocaleDateString('de-CH')+' ('+sale.payment_days+' Tage)',14,y);y+=7;
+    if(sale.payment_details){
+      const p=pdf.splitTextToSize(sale.payment_details,175);
+      if(y+p.length*4>278){pdf.addPage();y=22;}
+      pdf.text(p,14,y);y+=p.length*4+5;
+    }
+    if(sale.general_note){
+      const p=pdf.splitTextToSize(sale.general_note,175);
+      if(y+p.length*4>278){pdf.addPage();y=22;}
+      pdf.text(p,14,y);
+    }
+    pdf.save('BSW_Verkaufsrechnung_'+sale.invoice_no+'.pdf');
+  }
   function tabular(rows,head,label){
     const js=window.jspdf;
     if(!js?.jsPDF)throw new Error('Die PDF-Bibliothek ist nicht verfügbar. Bitte Seite neu laden und Internetverbindung prüfen.');
