@@ -69,3 +69,12 @@
 .inv-sale-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
 .inv-sale-dialog #invSaleError{margin:12px 0}
 @media(max-width:700px){.inv-sale-dialog{width:calc(100% - 12px)}.inv-sale-dialog .dialog-inner{padding:18px 12px}.inv-sale-actions>*{flex:1 1 160px}.inv-sale-totals{margin-left:0}.inv-sale-dialog .inv-table-scroll{max-width:100%}}
+
+
+.inv-sale-archive-title{margin:24px 0 10px;font-size:17px}
+.inv-quote-actions{min-width:245px}
+.inv-quote-actions .btn{margin:2px 4px 2px 0}
+#invSaleDocumentType{font-weight:700}
+#invQuoteValidBox.hidden{display:none}
+#invQuotesBody td{vertical-align:middle}
+@media(max-width:700px){.inv-quote-actions{min-width:210px}}
