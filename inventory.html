@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=3">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="stylesheet" href="styles.css?v=1.1">
-<link rel="stylesheet" href="inventory.css?v=5">
+<link rel="stylesheet" href="inventory.css?v=6">
 </head><body>
 <header class="topbar"><div class="wrap brand-row">
   <div class="brand"><img class="official-logo" src="assets/logo.jpg" alt="Logo"><div class="brand-title">Gemeindeverband öffentliche Sicherheit<small>Bielersee Süd-West · Inventarverwaltung</small></div></div>
@@ -43,10 +43,12 @@
   <div id="invOwnersTab" class="inv-tab-content hidden"><div class="inv-head"><h3>Eigentümer und Inventarwerte</h3><button class="btn primary inv-admin" id="invAddOwner">+ Eigentümer</button></div><div id="invOwnersList"></div></div>
   <div id="invSitesTab" class="inv-tab-content hidden"><div class="inv-head"><div><h3>Standorte und Inventarwerte</h3><p class="small muted">Aktive Standorte; ungeklärte Zuordnungen werden separat ausgewiesen.</p></div><button class="btn primary inv-admin" id="invAddSite">+ Standort</button></div><div id="invSitesList"></div></div>
   <div id="invSalesTab" class="inv-tab-content hidden">
-    <div class="inv-head"><div><h3>Angebote</h3><p class="small muted">Angebote buchen keinen Bestand ab. Offene Angebote können bearbeitet und nach Bestandsprüfung in Rechnungen umgewandelt werden.</p></div></div>
+    <div class="inv-head"><div><h3>Angebote</h3><p class="small muted">Angebote buchen keinen Bestand ab. Offene Angebote können bearbeitet, gelöscht oder nach Bestandsprüfung in Rechnungen umgewandelt werden.</p></div>
+    <label class="checkline inv-archived-switch"><input type="checkbox" id="invShowArchivedDocuments"> Gelöschte Belege anzeigen</label></div>
     <div class="inv-table-scroll"><table class="inv-table"><thead><tr><th>Angebot / Datum</th><th>Verkäufer</th><th>Käufer</th><th>Gültig bis</th><th class="inv-number">Angebotsbetrag</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="invQuotesBody"><tr><td colspan="7">Keine Angebote vorhanden.</td></tr></tbody></table></div>
     <h3 class="inv-sale-archive-title">Verkaufsrechnungen</h3>
-    <div class="inv-table-scroll"><table class="inv-table"><thead><tr><th>Rechnung / Datum</th><th>Verkäufer (Eigentümer)</th><th>Käufer</th><th class="inv-number">Rabatt</th><th class="inv-number">Rechnungsbetrag</th><th>PDF</th></tr></thead><tbody id="invSalesBody"><tr><td colspan="6">Keine Verkäufe vorhanden.</td></tr></tbody></table></div>
+    <p class="small muted">Eine Rechnung muss vor dem Löschen storniert werden. Beim Storno werden die ausgebuchten Materialmengen wieder eingebucht. Stornierte Rechnungen behalten ihre Nummer und können mit einem Stornobeleg dokumentiert werden.</p>
+    <div class="inv-table-scroll"><table class="inv-table"><thead><tr><th>Rechnung / Datum</th><th>Verkäufer (Eigentümer)</th><th>Käufer</th><th class="inv-number">Rabatt</th><th class="inv-number">Rechnungsbetrag</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="invSalesBody"><tr><td colspan="7">Keine Verkäufe vorhanden.</td></tr></tbody></table></div>
   </div>
   <div id="invEventsTab" class="inv-tab-content hidden"><div class="inv-head"><div><h3>Eigentumsübertragungen und Standortwechsel</h3><p class="small muted">Jeder Vorgang bleibt nachvollziehbar; zusammengehörige Übertragungen haben dieselbe Vorgangsnummer.</p></div><button class="btn" id="invEventsPdf">PDF Bewegungsjournal</button></div><div class="inv-table-scroll"><table class="inv-table"><thead><tr><th>Datum</th><th>Art</th><th>Material</th><th class="inv-number">Menge</th><th class="inv-number">Wert</th><th>Von → Nach</th><th>Bemerkung</th></tr></thead><tbody id="invEventsBody"></tbody></table></div></div>
 </section>
@@ -120,6 +122,18 @@
 <label class="checkline"><input type="checkbox" id="invConvertQuoteConfirm" required> Angebot verbindlich als Rechnung buchen und Material ausbuchen</label>
 <p id="invConvertQuoteError" class="notice error hidden" role="alert"></p>
 <div class="button-row"><button type="button" class="btn" data-close="invConvertQuoteDialog">Abbrechen</button><button type="submit" id="invConvertQuoteSubmit" class="btn primary">Umwandeln und PDF-Rechnung erstellen</button></div></form></div></dialog>
+<dialog id="invDocumentActionDialog"><div class="dialog-inner">
+<button class="dialog-close" type="button" data-close="invDocumentActionDialog">×</button>
+<h2 id="invDocumentActionTitle">Beleg bearbeiten</h2>
+<p id="invDocumentActionDetails" class="small"></p>
+<p id="invDocumentActionNotice" class="notice small"></p>
+<form id="invDocumentActionForm">
+<input type="hidden" id="invDocumentActionType"><input type="hidden" id="invDocumentActionId">
+<div class="field full"><label for="invDocumentActionReason">Grund / Bemerkung *</label><textarea id="invDocumentActionReason" rows="3" minlength="5" maxlength="1500" required placeholder="Begründung der Stornierung oder Löschung"></textarea></div>
+<label class="checkline"><input type="checkbox" id="invDocumentActionConfirm" required><span id="invDocumentActionConfirmText">Ich bestätige die Änderung.</span></label>
+<div id="invDocumentActionError" class="notice error hidden" role="alert"></div>
+<div class="button-row"><button class="btn" type="button" data-close="invDocumentActionDialog">Abbrechen</button><button type="submit" class="btn primary" id="invDocumentActionSave">Bestätigen</button></div>
+</form></div></dialog>
 <dialog id="invImportDialog"><div class="dialog-inner"><button type="button" class="dialog-close" data-close="invImportDialog">×</button><h2>Excel-Inventar importieren</h2><p class="small muted">Die Standortblätter werden eingelesen; das Blatt «Gesamtwert Inventar» wird nicht als Material importiert. Bestehende Importpositionen werden anhand Blatt und Zeilennummer übersprungen.</p>
 <div class="field"><label>Exceldatei (.xlsx / .xls) *</label><input type="file" id="invImportFile" accept=".xlsx,.xls,.csv"></div>
 <div class="field"><label>Eigentümer für neu importierte Positionen</label><select id="invImportOwner"></select></div>
@@ -130,5 +144,5 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
-<script src="inventory.js?v=9"></script>
+<script src="inventory.js?v=10"></script>
 </body></html>
