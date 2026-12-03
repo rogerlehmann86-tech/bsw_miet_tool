@@ -14,7 +14,7 @@
     const s=String(value).replace(/['’\s]/g,'').replace(',','.');
     const n=Number(s);return Number.isFinite(n)?n:null;
   };
-  const state={user:null,owners:[],sites:[],items:[],events:[],products:[],sales:[],saleLines:[],quotes:[],quoteLines:[],saleDraft:[],locationTerms:{storage:[],shelf:[],module:[]},page:0,perPage:75,selected:new Set(),plan:null,busy:false};
+  const state={user:null,owners:[],sites:[],items:[],events:[],products:[],sales:[],saleLines:[],quotes:[],quoteLines:[],saleDraft:[],locationTerms:{storage:[],shelf:[],module:[],category:[]},page:0,perPage:75,selected:new Set(),plan:null,busy:false};
   const isAdmin=()=>state.user?.role==='admin';
   let storageChoices=[];
   let storageActiveIndex=-1;
@@ -41,17 +41,17 @@
     throw new Error('Mehr als 25’000 Datensätze. Bitte Datenabruf erweitern.');
   }
   async function refresh(){
-    const [owners,sites,items,events,products,sales,saleLines,quotes,quoteLines,storages,shelves,modules]=await Promise.all([
+    const [owners,sites,items,events,products,sales,saleLines,quotes,quoteLines,storages,shelves,modules,categories]=await Promise.all([
       fetchAll('inventory_owners','name'),fetchAll('inventory_sites','name'),
       fetchAll('inventory_items','name'),fetchAll('inventory_events','created_at',false),
       fetchAll('products','name',true,'id,name,quantity,object_type'),
       fetchAll('inventory_sales','created_at',false),fetchAll('inventory_sale_lines','position'),
       fetchAll('inventory_quotes','created_at',false),fetchAll('inventory_quote_lines','position'),
       fetchAll('inventory_storage_locations','name'),fetchAll('inventory_shelves','name'),
-      fetchAll('inventory_modules','name')
+      fetchAll('inventory_modules','name'),fetchAll('inventory_categories','name')
     ]);
     Object.assign(state,{owners,sites,items,events,products,sales,saleLines,quotes,quoteLines,
-      locationTerms:{storage:storages,shelf:shelves,module:modules}});
+      locationTerms:{storage:storages,shelf:shelves,module:modules,category:categories}});
     state.selected=new Set([...state.selected].filter(id=>items.some(x=>x.id===id)));
     updateSelectors();render();
   }
@@ -64,7 +64,7 @@
     if(prev&&items.some(x=>x.id===prev))el.value=prev;
   }
 
-  const termKinds={storage:'Lagerort',shelf:'Regal / Fach',module:'Modul'};
+  const termKinds={storage:'Lagerort',shelf:'Regal / Fach',module:'Modul',category:'Kategorie'};
   function putLabelOptions(id,items,initialText){
     const el=byId(id);if(!el)return;
     const current=el.value;
@@ -94,8 +94,9 @@
       ['invMoveShelf','Regal-/Fachzuordnung ausdrücklich entfernen']
     ])byId(id).insertAdjacentHTML('beforeend','<option value="__clear__">'+esc(label)+'</option>');
     putLabelOptions('invModuleAssignSelect',state.locationTerms.module,'Ohne Modul (Zuordnung entfernen)');
-    const cats=[...new Set(state.items.map(x=>x.category||'Ohne Kategorie'))].sort(sortName).map(x=>({id:x,name:x}));
-    putOptions('invCategoryFilter',cats,'Alle');
+    const categories=state.locationTerms.category;
+    putLabelOptions('invEditCategory',categories,'Ohne Kategorie');
+    putOptions('invCategoryFilter',[...categories,{id:'__none__',name:'Ohne Kategorie'}],'Alle');
     putOptions('invEditRental',state.products,'Kein Mietobjekt');
   }
 
@@ -193,6 +194,7 @@
       storage=norm(byId('invStorageFilter').value),shelf=byId('invShelfFilter').value,
       module=byId('invModuleFilter').value,category=byId('invCategoryFilter').value,
       special=byId('invSpecialFilter').value;
+    const categoryName=state.locationTerms.category.find(t=>t.id===category)?.name;
     return state.items.filter(x=>{
       if(owner&&x.owner_id!==owner)return false;
       if(site==='__unassigned__'&&x.site_id!==null)return false;
@@ -202,7 +204,7 @@
          !locationText.replace(/[\s-]+/g,'').includes(storage.replace(/[\s-]+/g,'')))return false;
       if(shelf&&x.shelf!==shelf)return false;
       if(module&&x.module!==module)return false;
-      if(category&&(x.category||'Ohne Kategorie')!==category)return false;
+      if(category&&(category==='__none__'?x.category!=null:x.category!==categoryName))return false;
       if(special==='in_stock'&&!(Number(x.quantity)>0))return false;
       if(special==='unit_value_zero'&&!(Number(x.quantity)>0&&Number(x.unit_value)===0))return false;
       if(special==='rental'&&!x.rental_product_id)return false;
@@ -279,7 +281,8 @@
   function renderLocationTerms(){
     const groups=[['storage','invStorageTermsList','invStorageTermCount','storage_location'],
       ['shelf','invShelfTermsList','invShelfTermCount','shelf'],
-      ['module','invModuleTermsList','invModuleTermCount','module']];
+      ['module','invModuleTermsList','invModuleTermCount','module'],
+      ['category','invCategoryTermsList','invCategoryTermCount','category']];
     for(const [kind,listId,countId,field] of groups){
       const terms=state.locationTerms[kind]||[];
       byId(countId).textContent='('+terms.length+')';
@@ -287,7 +290,7 @@
         const used=state.items.filter(x=>x[field]===t.name).length;
         const actions='<button type="button" class="btn small" data-term-view="'+esc(kind)+'" data-term-name="'+esc(t.name)+'">Artikel anzeigen</button>'
           +(isAdmin()?'<button type="button" class="btn small" data-term-action="rename" data-term-kind="'+kind+'" data-term-id="'+esc(t.id)+'">Umbenennen</button>'
-          +'<button type="button" class="btn small" data-term-action="reclassify" data-term-kind="'+kind+'" data-term-id="'+esc(t.id)+'">Art ändern</button>'
+          +(kind==='category'?'':'<button type="button" class="btn small" data-term-action="reclassify" data-term-kind="'+kind+'" data-term-id="'+esc(t.id)+'">Art ändern</button>')
           +'<button type="button" class="btn small inv-danger" data-term-action="delete" data-term-kind="'+kind+'" data-term-id="'+esc(t.id)+'" '+(used?'disabled title="Noch in Benutzung"':'')+'>Löschen</button>':'');
         return '<tr><td><strong>'+esc(t.name)+'</strong></td><td class="inv-number">'+qtyFmt(used)+'</td><td><div class="inv-term-actions">'+actions+'</div></td></tr>';
       }).join('');
@@ -300,6 +303,7 @@
     if(!termKinds[kind])return;
     for(const id of ['invSearch','invStorageFilter','invOwnerFilter','invSiteFilter','invShelfFilter',
         'invModuleFilter','invCategoryFilter','invSpecialFilter'])byId(id).value='';
+    if(kind==='category')byId('invCategoryFilter').value=state.locationTerms.category.find(t=>t.name===name)?.id||'';
     if(kind==='storage')byId('invStorageFilter').value=name;
     if(kind==='shelf')byId('invShelfFilter').value=name;
     if(kind==='module')byId('invModuleFilter').value=name;
@@ -313,7 +317,7 @@
     const term=state.locationTerms[kind].find(x=>x.id===id);
     if(action!=='create'&&!term)return message('Lagerstruktur-Eintrag nicht mehr vorhanden. Bitte neu laden.','error');
     const names={create:'erfassen',rename:'umbenennen',reclassify:'neu zuordnen',delete:'löschen'};
-    const usage=term?state.items.filter(i=>i[{storage:'storage_location',shelf:'shelf',module:'module'}[kind]]===term.name).length:0;
+    const usage=term?state.items.filter(i=>i[{storage:'storage_location',shelf:'shelf',module:'module',category:'category'}[kind]]===term.name).length:0;
     byId('invTermForm').reset();
     byId('invTermAction').value=action;byId('invTermKind').value=kind;byId('invTermId').value=term?.id||'';
     byId('invTermTitle').textContent=termKinds[kind]+' '+names[action];
@@ -324,7 +328,7 @@
     byId('invTermTargetBox').classList.toggle('hidden',!move);
     byId('invTermTargetKind').required=move;
     byId('invTermTargetKind').innerHTML='<option value="">Bitte auswählen</option>'
-      +Object.entries(termKinds).filter(([key])=>key!==kind)
+      +Object.entries(termKinds).filter(([key])=>key!==kind&&key!=='category')
         .map(([key,label])=>'<option value="'+key+'">'+esc(label)+'</option>').join('');
     const destructive=move||action==='delete';
     byId('invTermConfirmBox').classList.toggle('hidden',!destructive);
@@ -342,6 +346,18 @@
     save.textContent=action==='create'?'Hinzufügen':action==='rename'?'Umbenennen':move?'Art ändern':'Löschen';
     openDialog('invTermDialog');
   }
+  async function saveCategory(action,id,name){
+    const table=db.from('inventory_categories');
+    let request;
+    if(action==='create')request=table.insert({name});
+    else if(action==='rename')request=table.update({name}).eq('id',id);
+    else if(action==='delete')request=table.delete().eq('id',id);
+    else throw new Error('Ungültige Kategorieaktion.');
+    const result=await request.select('id,name').single();
+    if(result.error?.code==='23505')throw new Error('Diese Kategorie existiert bereits.');
+    if(result.error?.code==='23503')throw new Error('Diese Kategorie wird noch von Artikeln verwendet.');
+    return result;
+  }
   async function saveLocationTerm(e){
     e.preventDefault();if(!isAdmin())return;
     const action=byId('invTermAction').value,kind=byId('invTermKind').value;
@@ -353,12 +369,14 @@
       const payload={p_action:action,p_kind:kind,p_id:id,
         p_name:action==='delete'?null:byId('invTermName').value.trim(),
         p_target_kind:action==='reclassify'?byId('invTermTargetKind').value:null};
-      const {data,error}=await db.rpc('inventory_manage_location_term',payload);
+      const {data,error}=kind==='category'
+        ?await saveCategory(action,id,payload.p_name)
+        :await db.rpc('inventory_manage_location_term',payload);
       if(error)throw error;
       completed=data;
       closeDialog('invTermDialog');
       await refresh();setTab('locations');
-      message('Lagerstruktur aktualisiert: '+(data.name||data.old_name||'Eintrag')+
+      message((kind==='category'?'Kategorie aktualisiert: ':'Lagerstruktur aktualisiert: ')+(data.name||data.old_name||'Eintrag')+
         (data.affected?' · '+data.affected+' Artikelposition(en) angepasst.':''),'success');
     }catch(err){
       if(completed)message('Änderung ist gespeichert, aber die Aktualisierung fehlgeschlagen: '+(err?.message||err)+'. Bitte die Seite neu laden.','error');
@@ -1423,3 +1441,4 @@
   }
   init().catch(notifyError);
 })();
+

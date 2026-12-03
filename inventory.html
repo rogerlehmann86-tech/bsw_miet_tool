@@ -23,7 +23,7 @@
   <div class="inv-tabs" role="tablist" aria-label="Inventarbereiche">
     <button class="inv-tab active" data-tab="items">Materialliste</button>
     <button class="inv-tab" data-tab="owners">Eigentümer</button>
-    <button class="inv-tab" data-tab="sites">Standorte</button><button class="inv-tab" data-tab="locations">Lagerstruktur</button><button class="inv-tab inv-admin" data-tab="sales">Verkaufen / Angebote / Rechnungen</button>
+    <button class="inv-tab" data-tab="sites">Standorte</button><button class="inv-tab" data-tab="locations">Lagerstruktur / Kategorien</button><button class="inv-tab inv-admin" data-tab="sales">Verkaufen / Angebote / Rechnungen</button>
     <button class="inv-tab" data-tab="events">Bewegungsjournal</button>
   </div>
   <div id="invItemsTab" class="inv-tab-content">
@@ -51,8 +51,8 @@
   <div id="invOwnersTab" class="inv-tab-content hidden"><div class="inv-head"><h3>Eigentümer und Inventarwerte</h3><button class="btn primary inv-admin" id="invAddOwner">+ Eigentümer</button></div><div id="invOwnersList"></div></div>
   <div id="invSitesTab" class="inv-tab-content hidden"><div class="inv-head"><div><h3>Standorte und Inventarwerte</h3><p class="small muted">Aktive Standorte; ungeklärte Zuordnungen werden separat ausgewiesen.</p></div><button class="btn primary inv-admin" id="invAddSite">+ Standort</button></div><div id="invSitesList"></div></div>
   <div id="invLocationsTab" class="inv-tab-content hidden">
-  <div class="inv-head"><div><h3>Lagerstruktur verwalten</h3>
-  <p class="small muted">Lagerorte, Regale/Fächer und Module sind getrennte Stammlisten. Beim Umbenennen werden alle zugeordneten Artikel aktualisiert. Löschen geht nur bei unbenutzten Einträgen.</p></div></div>
+  <div class="inv-head"><div><h3>Lagerstruktur und Kategorien verwalten</h3>
+  <p class="small muted">Lagerorte, Regale/Fächer, Module und Kategorien sind getrennte Stammlisten. Beim Umbenennen werden alle zugeordneten Artikel aktualisiert. Löschen geht nur bei unbenutzten Einträgen.</p></div></div>
   <div class="inv-location-groups">
     <section class="inv-location-group"><div class="inv-head"><h3>Lagerorte <span id="invStorageTermCount" class="inv-muted-count"></span></h3><button type="button" class="btn primary inv-admin" data-term-new="storage">+ Lagerort</button></div>
       <div id="invStorageTermsList"></div></section>
@@ -60,6 +60,8 @@
       <div id="invShelfTermsList"></div></section>
     <section class="inv-location-group"><div class="inv-head"><h3>Module <span id="invModuleTermCount" class="inv-muted-count"></span></h3><button type="button" class="btn primary inv-admin" data-term-new="module">+ Modul</button></div>
       <div id="invModuleTermsList"></div></section>
+    <section class="inv-location-group"><div class="inv-head"><h3>Kategorien <span id="invCategoryTermCount" class="inv-muted-count"></span></h3><button type="button" class="btn primary inv-admin" data-term-new="category">+ Kategorie</button></div>
+      <div id="invCategoryTermsList"></div></section>
   </div>
   <p class="small muted">Eine Umklassierung verschiebt bei allen betroffenen Artikeln die Bezeichnung ins passende Feld. Bestehende andere Angaben im Zielfeld werden nie automatisch überschrieben.</p>
 </div>
@@ -79,7 +81,7 @@
 <form id="invItemForm"><input type="hidden" id="invItemId"><div class="form-grid">
 <div class="field full"><label>Materialbezeichnung *</label><input id="invEditName" required maxlength="250"></div>
 <div class="field full"><label>Beschreibung</label><textarea id="invEditDescription" rows="2"></textarea></div>
-<div class="field"><label>Kategorie</label><input id="invEditCategory"></div><div class="field"><label for="invEditModule">Modul</label><select id="invEditModule"><option value="">Kein Modul</option></select></div>
+<div class="field"><label for="invEditCategory">Kategorie</label><select id="invEditCategory"><option value="">Ohne Kategorie</option></select></div><div class="field"><label for="invEditModule">Modul</label><select id="invEditModule"><option value="">Kein Modul</option></select></div>
 <div class="field"><label>Bestand *</label><input id="invEditQty" type="number" min="0" step="0.001" required></div><div class="field"><label>Einheit</label><input id="invEditUnit" value="Stk."></div>
 <div class="field"><label>Wert pro Einheit (CHF)</label><input id="invEditValue" type="number" min="0" step="0.01"></div><div class="field"><label>Wertprüfung</label><select id="invEditValueStatus"><option value="confirmed">Bestätigt</option><option value="calculated">Aus Gesamtwert berechnet</option><option value="needs_review">Zu prüfen</option></select></div>
 <div class="field"><label>Eigentümer *</label><select id="invEditOwner" required></select></div><div class="field"><label>Standort *</label><select id="invEditSite" required></select></div>
@@ -187,5 +189,5 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
-<script src="inventory.js?v=12"></script>
+<script src="inventory.js?v=13"></script>
 </body></html>
